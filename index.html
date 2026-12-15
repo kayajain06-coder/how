@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Automatic writing</title>
+<style>
+  :root { color-scheme: light; --red: #ff1500; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    color: #000000;
+    font-family: "Courier New", Courier, ui-monospace, Menlo, monospace;
+  }
+  /* red until a concept is picked, white while a poem is showing */
+  /* white text on the red page, black text on the white page */
+  body { background: var(--red); color: #ffffff; min-height: 100vh; transition: background-color 0.25s, color 0.25s; }
+  body.reading { background: #ffffff; color: #000000; }
+
+  /* ---- collage layer behind a concept's poem (see ART in the script) ---- */
+  #art { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: none; }
+  body.reading.has-art #art { display: block; }
+  #art .bg {
+    /* fills the whole window, cropped ("zoomed") to fit; it does not move */
+    position: absolute; left: 0; top: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    opacity: 0.62;
+    mix-blend-mode: multiply;
+  }
+  #art .piece { position: absolute; left: 0; top: 0; mix-blend-mode: multiply; will-change: transform; }
+  #art .shape { opacity: 0.86; }
+  /* "to abstract": dancers in soft-edged ovals, their orbit lines, and the comet */
+  #art .disc, #art .comet, #art .ring { position: absolute; left: 0; top: 0; will-change: transform; }
+  #art .disc {
+    object-fit: cover;
+    border-radius: 50%;
+    -webkit-mask-image: radial-gradient(ellipse closest-side, #000 70%, transparent 100%);
+    mask-image: radial-gradient(ellipse closest-side, #000 70%, transparent 100%);
+  }
+  #art .comet { z-index: 4; }
+  #art canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #art .grow { position: absolute; left: 0; top: 0; mix-blend-mode: multiply; transform-origin: 50% 100%; will-change: transform; }
+  #art .fatebg, #art .fatepiece { position: absolute; left: 0; top: 0; will-change: transform; }
+  #art .fatebg {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14%);
+    mask-image: linear-gradient(to right, transparent 0, #000 14%);
+  }
+  #art .heart { mix-blend-mode: multiply; }
+  #art .dawnfull { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #art .dawnpiece, #art .dawnring { position: absolute; left: 0; top: 0; will-change: transform; }
+  #art .dawnring { border: 1.5px solid rgba(255, 255, 255, 0.9); border-radius: 50%; box-shadow: 0 0 18px 4px rgba(255, 240, 200, 0.55), inset 0 0 14px 2px rgba(255, 240, 200, 0.35); }
+  #art .actcard { position: absolute; left: 0; top: 0; background-repeat: no-repeat; border: 5px solid #f4efe2; box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55); will-change: transform; }
+  #art .ball { position: absolute; left: 0; top: 0; will-change: transform; }
+  #art .still { position: absolute; left: 0; top: 0; will-change: transform; }
+  #art .ring { border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 50%; z-index: 0; }
+  #art .circle { border-radius: 50%; }
+  #art .triangle { -webkit-clip-path: polygon(50% 0, 100% 100%, 0 100%); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  /* a pale strip behind words so they stay readable over the collage */
+  .ink {
+    background-color: rgba(255, 255, 255, 0.82);
+    -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0.12em 0.35em;
+  }
+
+  /* ---- the title: "to" plus the chosen verb ---- */
+  /* home (red) page: small "to", with the list of verbs decoding beside it */
+  #head {
+    position: relative;
+    z-index: 1;
+    max-width: 42rem;
+    margin: 0 auto;
+    padding: 12vh 1.5rem 0;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 1ch;
+    align-items: start;
+  }
+  /* home page: "to" sits alone on the first line; the verbs start on the next line, set in to its right */
+  #title { grid-column: 1; grid-row: 1; }
+  #menu { grid-column: 2; grid-row: 2; }
+  /* on the home page "to" is only a word, not a button */
+  #topic:disabled { color: inherit; cursor: default; pointer-events: none; }
+  #verb { display: none; }
+  /* the signature: bottom right of the home page only */
+  #byline { position: fixed; right: 14px; bottom: 10px; z-index: 1; font-size: 11px; color: #ffffff; }
+  body.reading #byline { display: none; }
+  /* poem page: a very big "to" in the top left; clicking it goes back home */
+  body.reading #head {
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0.75rem 1.5rem 0;
+  }
+  body.reading #title { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 0.45em; font-size: clamp(3rem, 7vw, 6rem); }
+  body.reading #topic {
+    font-size: clamp(3rem, 7vw, 6rem);
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+  /* "to" has no underline: it turns red on hover (black on the red home page) */
+  #topic { transition: color 0.15s; }
+  #topic:hover, #topic:focus-visible,
+  body.reading #topic:hover, body.reading #topic:focus-visible { background-image: none; }
+  #topic:hover, #topic:focus-visible { color: #000000; }
+  body.reading #topic:hover, body.reading #topic:focus-visible { color: var(--red); }
+  /* on poem pages "to" always carries the hand-drawn underline, so it reads as something to click */
+  body.reading #topic, body.reading #topic:hover, body.reading #topic:focus-visible {
+    background-image: var(--sq);
+    background-repeat: no-repeat;
+    background-position: left bottom 0.02em;
+    background-size: 100% 0.16em;
+    padding-bottom: 0.06em;
+  }
+  body.reading.art-dark #topic, body.reading.art-dark #topic:hover, body.reading.art-dark #topic:focus-visible { background-image: var(--sq-white); }
+  body.reading.art-dark #title { color: #ffffff; }
+  body.reading.art-dark .ink { background-color: #ffffff; }   /* solid white behind the poem on dark pages, so it stays easy to read */   /* white title over dark art */
+  body.reading #verb {
+    display: block;
+    font-size: clamp(3rem, 7vw, 6rem);
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+
+  main {
+    position: relative;
+    z-index: 1;
+    max-width: 42rem;
+    margin: 0 auto;
+    padding: 0 1.5rem 4rem;
+  }
+  body.reading main { padding-top: 0.5rem; }
+  button { font: inherit; color: inherit; cursor: pointer; border-radius: 0; }
+  button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  /* "concept" and the names under it look like plain text */
+  .word {
+    display: block;
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 1rem;
+    line-height: 1.9;
+    text-align: left;
+    white-space: pre;
+    width: -moz-fit-content;
+    width: fit-content;
+  }
+  /* hand-drawn jagged line under a word on hover; each word gets its own (see squiggle() below) */
+  button.word:hover,
+  button.word:focus-visible {
+    text-decoration: none;
+    background-image: var(--sq-white);
+    background-repeat: no-repeat;
+    background-position: left bottom 0.12em;
+    background-size: 100% 0.42em;
+  }
+
+  body.reading button.word:hover,
+  body.reading button.word:focus-visible { background-image: var(--sq); }
+
+  #go {
+    margin-top: 1.5rem;
+    color: #000000;
+    background: #ffffff;
+    border: 1px solid #000000;
+    padding: 0.5rem 1.25rem;
+  }
+  #go:hover { background: #000000; color: #ffffff; }
+  #go[hidden] { display: none; }
+
+  #poem {
+    margin: 2.5rem 0 0;
+    min-height: 20rem;
+    font-size: 1.05rem;
+    line-height: 1.9;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+  .cursor {
+    display: inline-block;
+    width: 0.6em;
+    height: 1.1em;
+    margin-left: 1px;
+    background: #000000;
+    vertical-align: text-bottom;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .cursor { animation: none; }
+    body { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="art" aria-hidden="true"></div>
+<div id="byline">by kaya jain</div>
+<header id="head">
+  <div id="title">
+    <button id="topic" class="word" type="button" aria-expanded="false">to</button>
+    <span id="verb"></span>
+  </div>
+  <div id="menu"></div>
+</header>
+<main>
+  <button id="go" type="button" hidden>regenerate</button>
+  <div id="poem" aria-live="polite"></div>
+</main>
+
+<script>
+(function () {
+  // ---------- SETTINGS (change these to tune the site) ----------
+  var KEPT_PHRASES = 0.6;      // chance a random line uses a 2-4 word phrase from the writing
+  var MIN_LINES = 5, MAX_LINES = 10;
+  var MIN_STRUCTURED = 3, MAX_STRUCTURED = 5;
+  var TYPE_SPEED = 32;         // milliseconds per letter in the poem
+  var LINE_PAUSE = 340;        // pause at the end of each poem line
+  var DECODE_SPEED = 45;       // milliseconds per flicker in the concept menu
+  var DECODE_STEP = 0.6;       // letters settled per flicker
+  var DECODE_STAGGER = 2;      // how far each name lags behind the one above it
+
+  // ---------- CONCEPTS ----------
+  // Each concept has "src" (the writing, exactly as written) and word lists sorted by hand:
+  // NS singular nouns, NP plural nouns, V verbs that act on something,
+  // IV verbs that stand alone, ADJ adjectives, ADV adverbs.
+  var TOPICS = {
+    "to understand": {"src": "Often, people emphasize understanding by saying I have a physical understanding of the process that is occurring. Things like experiments aid physical and material understanding. Yet there must be understanding that occurs in a translucent sense. Translucent understanding must be the most important because it is omnipresent and yet constantly loosely held. The most significant translucent understanding we have is that we are conscious beings and not just cells. However some understandings are meant to stay translucent and that is what people don't really understand about discovery. That is why some discoveries cause turmoil. Turning translucent understanding opaque doesn't reveal more, it just hides less. Translucent understanding lets more light through.", "NS": ["understanding", "process", "sense", "discovery", "turmoil", "light"], "NP": ["people", "experiments", "beings", "cells", "discoveries", "understandings", "things"], "V": ["emphasize", "aid", "cause", "reveal", "hide", "hold", "turn", "understand"], "IV": ["stay", "occur", "turn", "hide"], "ADJ": ["physical", "material", "translucent", "omnipresent", "conscious", "opaque", "significant", "important", "loosely held"], "ADV": ["loosely", "constantly", "often", "really"]},
+    "to shape": {"src": "The shape of a dog is a familiar shape to most humans because it reminds us of home and balloon animals. The shape of a human honestly means less. What about the shape of other things? The shape of an iPhone is basically meaningless. Yet the shape of a leaf is a teardrop. A teardrop is an interesting phenomenon of viscosity. Yet the name tear-drop fits the shape perfectly. Do names always fit faces? Do names always fit shapes? Square. Circle. These names phonetically symbolize the shape of maybe I'm just biased. But it's happier to think that the vibrational energy of a square cause and effected the name. In our dreams we probably do many things that we would never normally do and yet we don't ever know what we would do normally because what does a normal state even look like. Normal. Normal. The only words with meaning are those attached to a shape. Without a shape a word is actually just a word. What is a shape without a word? What is an emotion without a word? What is us without words? I am unable to understand how the words with no shape can mean so much to us. Why is it? I don't get it.", "NS": ["shape", "dog", "home", "leaf", "teardrop", "name", "square", "circle", "word", "emotion", "energy", "state", "phenomenon"], "NP": ["humans", "shapes", "names", "faces", "words", "dreams", "things", "balloon animals"], "V": ["fit", "symbolize", "remind", "mean", "attach", "understand"], "IV": ["fit", "mean", "look"], "ADJ": ["familiar", "meaningless", "interesting", "normal", "happier", "biased", "vibrational", "unable"], "ADV": ["honestly", "basically", "perfectly", "phonetically", "normally", "always"]},
+    "to abstract": {"src": "The planets are beautiful. Synchronized Year after year It is beautiful Are they beautiful because They work together or because they are so far apart As the universe expands one day Other planets will be in sight and yet we We somehow Will be synchronized are we synchronized on one planet? No but we should be Is give and take just synchronization Actually is Economics just synchronization of funds What about synchronization of love Doesn't exist. Love has to be earned love is fleeting But what if it was synchronized. What if though synchronization is bad not good What if we need complete chaos to synchronize love Maybe if the planets were not synchronized they would be In love with each other I love the people I love and gatekeep love with Anyone else I find it hard to forgive Dumb stupid people that I don't love if those who I love Are dumb and stupid I can usually forgive them But if I forgive everyone I forgive no one the same way forgiveness loses its meaning at scale does love? If I loved everyone would I love no one The Would be too sad if that were true what does love being spread actually look like does it look like slow Smiles across a face or what maybe it looks like more acceptance that we are a species all synchronized to the cycle of the universe we die and live and birth just like anyone else our differences are all human made not Universe made Since they are human-made factors can we really trust them? No.", "NS": ["love", "universe", "planet", "synchronization", "chaos", "forgiveness", "meaning", "face", "species", "cycle", "acceptance", "year"], "NP": ["planets", "people", "smiles", "differences", "factors", "funds"], "V": ["love", "forgive", "synchronize", "earn", "gatekeep", "trust", "spread", "need", "find"], "IV": ["expand", "live", "die", "work", "exist"], "ADJ": ["beautiful", "synchronized", "fleeting", "sad", "slow", "human-made", "far apart", "dumb", "stupid", "complete"], "ADV": ["somehow", "usually", "actually", "really"]},
+    "to stay": {"src": "I love being comfortable I love feeling safe But am I actually supposed to live life feeling safe or is this because I Have fear or is it because I have everything I need the feeling of comfort feels like no fear though But I don't know if it's temporary Eventually while being comfortable for too long catch up to me and then the fear will wash me over Comfort is warmth unconditional love safety blankets but there is not Comfort without discomfort right Our animals when not hungry or thirsty comfortable Animals live much more comfortable lives From a human definition because their problems are fundamental Except these fundamentals are life and death as a human with way less fundamentals shouldn't we mostly feel comfortable Instead we want to crawl out of our own skin and slink away to a place where we feel safe The entire reason we live is to be human I think we have lost the plot we are so abundant and we must not give up Comfort will always be there to come home to as long as we live our lives following the people who love us and we love them We have made so many things that mimic Comfort couches blankets beds watching TV Hot soup scrolling hot shower Sundays I think we have to re-recognize that there is man-made comfort and soul-made Comfort I think that thinking they are the same is what causes confusion Soul-Made Comfort is important I'm Not sure how to Define it except the feeling of infinity Infinite time infinite love infinite dreams soul made Comfort is the one to follow.", "NS": ["comfort", "fear", "life", "warmth", "safety", "skin", "plot", "soul", "infinity", "time", "confusion", "home", "discomfort", "feeling"], "NP": ["animals", "blankets", "couches", "beds", "problems", "dreams", "lives", "fundamentals", "sundays", "people"], "V": ["love", "follow", "feel", "mimic", "define", "recognize", "want", "cause", "live"], "IV": ["stay", "live", "crawl", "slink away", "come home", "catch up"], "ADJ": ["comfortable", "safe", "temporary", "unconditional", "fundamental", "abundant", "man-made", "soul-made", "infinite", "hungry", "thirsty", "important"], "ADV": ["eventually", "mostly", "always", "actually"]},
+    "to tie": {"src": "Is being tied to other people the best way to live Family Ties friend ties cool ties What are we being tied up with if the Rope is made of unconditional love everything will be fine but sometimes the Rope is made of a black gooey substance And then we are still tied being tied means being attached but what if you need to break free to be able to distinguish the material of the Rope is a skill worth cultivating yet Often there is no space to practice since we've been intertwined in a web of different ties for as long as we have been alive if I try to untie myself am I being selfish or simply protecting my peace when people say That Want to be an untethered Soul are they talking about removing ties All ties or just the right ones At the same time I suppose monks even cut off their earliest ties like family to find Enlightenment Is to be enlightened possible in a collective I know that the universe is quantum and that the universe is all connected by mirror and Reflections and the bouncing of particles perhaps we then can never actually Escape ties how should I trust what am I am writing in my brain versus as if if it is my soul There is no way to know if I have my self-interest at heart what will come of me if I can no longer Forget who I am in order to exist Maybe the less control the better no control just trust trust is the ultimate control as you will yourself beyond the instinct to control I will that it doesn't matter what I know as me my brain my soul my perspective", "NS": ["rope", "soul", "web", "substance", "peace", "space", "skill", "enlightenment", "universe", "brain", "trust", "control", "instinct", "perspective", "collective", "material", "mirror", "self-interest"], "NP": ["ties", "people", "monks", "particles", "reflections"], "V": ["tie", "untie", "trust", "cut off", "escape", "distinguish", "protect", "cultivate", "control", "remove", "forget", "find"], "IV": ["break free", "exist", "matter"], "ADJ": ["tied", "attached", "intertwined", "untethered", "selfish", "black", "gooey", "unconditional", "enlightened", "quantum", "connected", "alive"], "ADV": ["often", "simply", "never", "actually"]},
+    "to place": {"src": "Today I dreamed about friends and waiting for them in favors and them waiting for me It's hard to grasp what friends are you can have an unlimited amount and you can divide your friends into Pockets based on how much you trust them I've realized recently that sometimes Pockets shift to spit out or engulf someone else what is weird is that it wasn't really my choice it kind of just happened without a warning But if it indeed was my choice wouldn't I choose to trust all my friends to the fullest extent Maybe it's a matching up friendships are so fluid they are practically air their meaning changes every day at speeds that no one can process I hope that I can continue to expand my pockets to hold more love and more friends relationships are phrased as give and take give and take I'm not convinced that giving is giving and taking is taking The words we use give a negative connotation both should be positive like gifting and needing But even yet it is not binary or a linear push-pull it is more like whirlpools where you are holding hands with the other person.", "NS": ["choice", "warning", "air", "meaning", "love", "connotation", "person", "extent", "today"], "NP": ["friends", "pockets", "favors", "friendships", "relationships", "speeds", "words", "whirlpools", "hands"], "V": ["trust", "divide", "hold", "expand", "engulf", "spit out", "grasp", "choose", "process", "give", "take"], "IV": ["shift", "wait", "happen", "change"], "ADJ": ["fluid", "unlimited", "weird", "negative", "positive", "binary", "linear", "hard"], "ADV": ["recently", "practically", "really", "indeed"]},
+    "to cultivate": {"src": "How can I maximize my ability to create even when I really just want to focus on peace to create what I want to create is it inside me to be unlocked or do I have to practice a new skill what makes people who like to create good at their specific medium do they first get good and then only then are able to create I think it must be the process of creation that makes them good so maybe I have nothing to worry about even though sometimes it feels impossible That what I create might be beautiful to others or even to me but I have to slow down the only way to get anywhere is to slow down sometimes I get an idea and then I speed up and get red hot and try to fulfill my idea in an hour until I get struck down and give up forever I need to slow down the best way to describe this is feeling possible And the feeling impossible I get into a frenzy spiral of thoughts that just end up consuming the idea like it's a disease But that is just my mind trying to protect me from being able Trust my ability to trust my mind (me) Is slowly increasing as I align my mind with me still I know we are but not the same but either way it is still a relationship I have to cultivate the best way to understand my mind is to trust it but recognize it is not me even if I actually don't know who me is I have to get to a point where I can Will my mind to do my bidding Quiet", "NS": ["ability", "peace", "skill", "medium", "process", "creation", "idea", "hour", "frenzy", "spiral", "disease", "mind", "relationship", "point", "bidding"], "NP": ["people", "thoughts", "others"], "V": ["create", "cultivate", "maximize", "unlock", "practice", "trust", "fulfill", "consume", "protect", "align", "recognize", "describe", "understand", "will"], "IV": ["slow down", "speed up", "give up", "worry"], "ADJ": ["good", "beautiful", "impossible", "possible", "red hot", "specific", "new", "quiet", "same"], "ADV": ["slowly", "sometimes", "forever", "really", "actually"]},
+    "to accept": {"src": "How can I possibly stay in control if I don't even have any time and actually no person has enough time hence the best thing to do is just relinquish control completely and accept fate That has to happen it has to be a close friend yet what if fate is not on my side am I doomed predetermined is a word that means a lot but nothing at the same time Time when I say time what does that even mean compared to when I say not enough time I hope that space time will one day be due there are many things I hope are true I just need to realize that hoping they are true is enough to make them true especially since nothing is true I should not pretend that my hope means nothing when it means so much we all know nothing but what it feels like to have hope even just knowledge is just hope and Trust why does it feel impossible to control hope at certain times sometimes I don't want hope I want indifference But From the pounding of my heart beating I know I have hope instead Hope I think is the opposite of indifference hope is human hope is a life force AI does not have hope", "NS": ["control", "time", "fate", "friend", "word", "hope", "knowledge", "trust", "indifference", "heart", "life force", "space", "person"], "NP": ["things", "times"], "V": ["accept", "relinquish", "control", "hope", "realize", "pretend", "know", "mean", "want", "feel"], "IV": ["stay", "happen", "hope"], "ADJ": ["doomed", "predetermined", "true", "close", "impossible", "human", "enough", "certain"], "ADV": ["completely", "possibly", "especially", "sometimes", "actually"]},
+    "to awaken": {"src": "The Sun comes out as a reminder that we have to wake up Wake up I wish I could sleep while feeling the sun though But maybe that would be missing the And I would never want to do that the sun is my most honest friend creating stark contrast and Illuminating things but also blinding me often I wonder about the Sun and the Moon of course they are just planetary objects but aren't we I think that they are full of They are full of meaning and purpose but I'm not sure what that purpose is Hypothetically is it better to live during sun or during Darkness I don't know waking up even with the sun is hard For me maybe I need to stop saying maybe Thoughts are words everyone knows and they are made up so I need to stop prefacing and just speak I do often say lots of things with complete confidence even if their guesses because I believe in my own opinion Maybe should not be allowed in people Vocab Maybe instead you have silence if someone is asking your opinion they believe in your opinion so your guess is as good as experts in all honesty the idea that guesses are bad is I think diminishes creativity to an extent If you only act on things that you know are true Then how will you ever develop intuition and intuition is creativity and creativity is freedom As I write there is a beautiful reflection of light on my page it is like a quivering Ring of Crystal a Halo around the page but it comes from the Sun the sun makes us see things that aren't there but also see the things that are they're more clearly The sun helps us guess to get through our lives we are more scared to guess in the dark I wouldn't write in the dark but here I am blinded by the Sun and I trust my ability to spell words on the page. Now back to dreams. I never remember them ever. I only remember my dreams after a nap. After sleep, I don't. What does that mean about nap versus sleep? Is sleep guilt-free so it has no meaning. After I wake up, shouldn't I be motivated by the life around me? Instead it is slow gratification. To wake up automatically grateful is a skill I truly desire. I don't need life to mean anything, just sleep. I think to wake up grateful one has to remember their dreams. I try to remember which side I started to sleep on and how I woke up. I never do!", "NS": ["sun", "moon", "reminder", "friend", "contrast", "darkness", "purpose", "meaning", "silence", "opinion", "intuition", "creativity", "freedom", "reflection", "light", "page", "halo", "ring", "crystal", "nap", "sleep", "life", "gratification", "skill", "side"], "NP": ["dreams", "thoughts", "words", "guesses", "things", "experts", "objects", "lives"], "V": ["wake", "feel", "illuminate", "blind", "believe", "develop", "trust", "remember", "guess", "see", "diminish", "desire", "spell"], "IV": ["wake up", "sleep", "speak", "guess", "live"], "ADJ": ["honest", "stark", "planetary", "full", "hard", "beautiful", "quivering", "scared", "blinded", "guilt-free", "slow", "grateful", "motivated", "dark", "true"], "ADV": ["often", "clearly", "automatically", "truly", "never", "hypothetically"]},
+    "to circle": {"src": "Circles hold a lot of meaning to me things that are circular return to their place of birth without fail No matter how much you think you have moved eventually you return round and round and round is the way no one wants to live their life but is it is the way we all indeed live regardless of if we are aware Lives are Loops if I spend effort trying to escape the loop is it worth it or no can I escape by going backwards instead of forwards sometimes I wonder what exists beyond the loop If I don't have kids will I break the loop but maybe I embrace the loop I take advantage to be able to do as many rounds in one life experience more I understand not why people say life is a wild ride It is literally and figuratively a roller coaster life is a loop with 3D curvature What can I do Now that I am aware of this likely realize that we are getting somewhere and nowhere always simultaneously to recognize that all progress As going somewhere and nowhere makes sense this means that no form of progress can truly be considered good or bad all is simple that is why it is easy to say in hindsight that many inventions have made Humanity revert in some sense I think this is because in the circle of humanity an invention can make us Go around Not only once but twice Time passes as we go around and round", "NS": ["circle", "meaning", "place", "birth", "loop", "life", "effort", "ride", "roller coaster", "curvature", "progress", "hindsight", "humanity", "invention", "sense", "time", "form"], "NP": ["circles", "lives", "loops", "kids", "rounds", "inventions", "people", "things"], "V": ["hold", "escape", "break", "embrace", "return", "experience", "recognize", "understand", "spend", "live"], "IV": ["return", "move", "exist", "go around", "pass", "revert"], "ADJ": ["circular", "aware", "wild", "simple", "good", "bad", "easy", "3d"], "ADV": ["eventually", "backwards", "forwards", "simultaneously", "always", "literally", "figuratively", "truly"]},
+    "to act": {"src": "How to decide how scared to be if you are scared you are unable to function if you are not scared enough you are unable to take action So how do I figure out how to feel based on what occurs If the volcano is erupting you should run Not wait for intervention Hierarchies have prevented us from taking action it is actually due to trust which normally solves all problems in the world but here we trust black boxes or concepts of security which completely prevent us from taking action But the real question of underlying form is why is trust bad in this case trust is the most powerful feeling if we can apply trust to things we don't understand though so not people it will always be misplaced structures must be understood inside and out for us to trust them and for trust to be able to be used This is why education is critical but for people you do not have to fully understand them to trust so how can I force myself to untrust this is a grave thing to do and it is sending my body into complete turmoil it is seemingly impossible to give up trust the easiest way to get rid of trust is to transfer it to something else Or replace but sometimes this can be dangerous and result in nothing it feels like body's sense instability coming and start vibrating in despair Here the body and mind are not always aligned and instead not working together", "NS": ["volcano", "intervention", "action", "trust", "question", "form", "feeling", "education", "body", "mind", "turmoil", "despair", "instability", "security", "world", "thing", "sense"], "NP": ["hierarchies", "black boxes", "concepts", "problems", "structures", "people", "things"], "V": ["trust", "prevent", "solve", "understand", "apply", "transfer", "replace", "force", "decide", "figure out"], "IV": ["run", "wait", "function", "vibrate", "erupt"], "ADJ": ["scared", "unable", "powerful", "misplaced", "critical", "grave", "impossible", "dangerous", "underlying", "real", "aligned", "complete"], "ADV": ["normally", "completely", "fully", "seemingly", "always", "actually"]}
+  };
+
+  function r(n) { return Math.floor(Math.random() * n); }
+  function pick(a) { return a[r(a.length)]; }
+
+  function prepare(t) {
+    if (t.sents) return;
+    t.sents = t.src.split(/[.?!]/).map(function (s) {
+      return s.toLowerCase().replace(/[^a-z0-9' -]/g, "").split(" ").filter(Boolean);
+    }).filter(function (s) { return s.length > 1; });
+    t.pool = [].concat.apply([], t.sents);
+  }
+
+  // "hold" -> "holds", "cut off" -> "cuts off", "worry" -> "worries"
+  function third(v) {
+    var parts = v.split(" "), w = parts[0];
+    if (/(s|sh|ch|x|z|o)$/.test(w)) w += "es";
+    else if (/[^aeiou]y$/.test(w)) w = w.slice(0, -1) + "ies";
+    else w += "s";
+    parts[0] = w;
+    return parts.join(" ");
+  }
+
+  // ---------- THE FOUR STRUCTURED LINE TYPES ----------
+  function noun(t) { return Math.random() < 0.5 ? { w: pick(t.NS), s: 1 } : { w: pick(t.NP), s: 0 }; }
+  function verb(t, a) { var v = pick(t.V); return a.s ? third(v) : v; }
+  function nounVerb(t) {
+    var a = noun(t), b = noun(t), v = verb(t, a), j = pick(t.ADJ), f = r(4);
+    if (f === 0) return "the " + j + " " + a.w + " " + v + " the " + b.w;
+    if (f === 1) return a.w + " " + v + " " + j + " " + b.w;
+    if (f === 2) return j + " " + a.w + " " + v + " more " + b.w;
+    return a.w + " " + v + " " + b.w;
+  }
+  function command(t) {
+    var a = noun(t), f = r(4);
+    if (f === 0) return pick(t.V) + " the " + a.w;
+    if (f === 1) return pick(t.V) + " the " + pick(t.ADJ) + " " + a.w;
+    if (f === 2) return pick(t.V) + " the " + a.w + " " + pick(t.ADV);
+    return "let the " + a.w + " " + pick(t.IV);
+  }
+  function nounIsNoun(t) {
+    var a = noun(t), list = a.s ? t.NS : t.NP, b = pick(list), be = a.s ? "is" : "are", f = r(4);
+    while (b === a.w && list.length > 1) b = pick(list);
+    if (f === 0) return a.w + " " + be + " " + b;
+    if (f === 1) return "the " + a.w + " " + be + " the " + b;
+    if (f === 2) return a.w + " " + be + " not " + b;
+    return pick(t.ADJ) + " " + a.w + " " + be + " " + b;
+  }
+  function nounIsAdjective(t) {
+    var a = noun(t), be = a.s ? "is" : "are", f = r(4);
+    if (f === 0) return a.w + " " + be + " " + pick(t.ADJ);
+    if (f === 1) return "the " + a.w + " " + be + " " + pick(t.ADJ);
+    if (f === 2) return a.w + " " + be + " not " + pick(t.ADJ);
+    return a.w + " " + be + " " + pick(t.ADV) + " " + pick(t.ADJ);
+  }
+  var TYPES = [nounVerb, command, nounIsNoun, nounIsAdjective];
+
+  // ---------- RANDOM LINES (word by word, with some kept phrases) ----------
+  function randomLine(t) {
+    var n = 2 + r(6), out = [], len = 0;
+    while (len < n) {
+      if (Math.random() < KEPT_PHRASES) {
+        var s = pick(t.sents), k = Math.min(s.length, 2 + r(3)), st = r(s.length - k + 1);
+        out.push(s.slice(st, st + k).join(" "));
+        len += k;
+      } else {
+        out.push(pick(t.pool));
+        len += 1;
+      }
+    }
+    return out.join(" ");
+  }
+
+  // ---------- BUILD A POEM ----------
+  function makePoem(t) {
+    prepare(t);
+    var total = MIN_LINES + r(MAX_LINES - MIN_LINES + 1);
+    var structured = Math.min(MIN_STRUCTURED + r(MAX_STRUCTURED - MIN_STRUCTURED + 1), total - 2);
+    var idx = [];
+    for (var i = 0; i < total; i++) idx.push(i);
+    for (i = idx.length - 1; i > 0; i--) { var j = r(i + 1), x = idx[i]; idx[i] = idx[j]; idx[j] = x; }
+    var spots = idx.slice(0, structured), lines = [];
+    for (i = 0; i < total; i++) {
+      lines.push(spots.indexOf(i) >= 0 ? pick(TYPES)(t) : randomLine(t));
+    }
+    return lines;
+  }
+
+  // ---------- TYPE THE POEM OUT ----------
+  var poemEl = document.getElementById("poem");
+  var text = document.createTextNode("");
+  var cursor = document.createElement("span");
+  cursor.className = "cursor";
+  cursor.setAttribute("aria-hidden", "true");
+  var ink = document.createElement("span");
+  ink.className = "ink";
+  ink.appendChild(text);
+  var typeTimer = null;
+
+  function type(full) {
+    clearTimeout(typeTimer);
+    text.data = "";
+    poemEl.textContent = "";
+    poemEl.appendChild(ink);
+    poemEl.appendChild(cursor);
+    var i = 0;
+    (function step() {
+      if (i >= full.length) return;
+      var ch = full.charAt(i++);
+      text.data += ch;
+      typeTimer = setTimeout(step, ch === "\n" ? LINE_PAUSE : TYPE_SPEED + r(28));
+    })();
+  }
+
+  // ---------- CONCEPT MENU (decode) ----------
+  var topicBtn = document.getElementById("topic");
+  var menu = document.getElementById("menu");
+  var verbEl = document.getElementById("verb");
+  // every concept is named "to <verb>"; the title shows "to" and the menu lists the verbs
+  function verbOf(name) { return name.replace(/^to /, ""); }
+  var goBtn = document.getElementById("go");
+  var current = null, isOpen = false, decodeTimer = null;
+  var ALPHABET = "abcdefghijklmnopqrstuvwxyz";
+
+  // Draws a slightly different jagged line for every word, like a quick pen underline.
+  function squiggle(el, letters) {
+    var W = Math.max(20, letters * 10), pts = [], x = 0, up = Math.random() < 0.5;
+    while (x < W) {
+      pts.push([x, 3 + (up ? -1 : 1) * (0.15 + Math.random() * 0.75)]);
+      if (Math.random() < 0.8) up = !up;
+      x += 4 + Math.random() * 9;
+    }
+    pts.push([W, 2.6 + Math.random() * 0.8]);
+    var d = "M" + pts[0][0] + " " + pts[0][1].toFixed(2);
+    for (var i = 1; i < pts.length; i++) {
+      d += " L" + pts[i][0].toFixed(2) + " " + pts[i][1].toFixed(2);
+    }
+    function line(color) {
+      var svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 " + W + " 6' preserveAspectRatio='none'>" +
+        "<path d='" + d + "' fill='none' stroke='" + color + "' stroke-width='" + (el.id === "topic" ? 2.2 : 0.8) + "' stroke-linecap='round' stroke-linejoin='miter' vector-effect='non-scaling-stroke'/></svg>";
+      return "url(\"data:image/svg+xml," + encodeURIComponent(svg) + "\")";
+    }
+    el.style.setProperty("--sq", line("black"));
+    el.style.setProperty("--sq-white", line("white"));
+  }
+
+  // ---------- COLLAGE ART (one entry per concept that has art) ----------
+  // bg:      a large image that fills the window behind everything.
+  // pieces:  things that float freely. An image ({img, w}) or a flat shape ({shape, color, size}).
+  // groups:  sets of cut-outs that drift apart, then come together into one picture, then let go again.
+  //          Each cut-out has "box": where it sits in the original picture [x, y, width, height].
+  // mouse:   "flee" = pieces slide away from the cursor; "solid" = pieces turn solid and swell near it.
+  // blend:   "multiply" = see-through like printed ink (for pale backgrounds); "normal" = plain.
+  // Image sources are listed at the bottom of this file.
+  var RED = "#e30613", BLUE = "#0a3cc9", YELLOW = "#ffd400";
+  var ART = {
+    "to understand": {
+      bg: "images/understand-cyanotype.jpg", bgOpacity: 1, blend: "normal", mouse: "solid", dark: true,
+      pieces: [
+        { img: "images/understand-ring-black.webp", w: 560, opacity: 0.22 },
+        { img: "images/understand-ring-blue.webp", w: 84, opacity: 0.5 },
+        { img: "images/understand-ring-red.webp", w: 46, opacity: 0.55 },
+        { img: "images/understand-ring-yellow.webp", w: 150, opacity: 0.4 }
+      ],
+      groups: [
+        { size: 0.62, canvas: [480, 480], period: 30, pieces: [
+          { img: "images/understand-ring-black.webp", box: [32, 12, 413, 449], loose: 0.42 },
+          { img: "images/understand-ring-blue.webp", box: [66, 61, 355, 371], loose: 0.6 },
+          { img: "images/understand-ring-yellow.webp", box: [121, 129, 273, 274], loose: 0.85 },
+          { img: "images/understand-ring-red.webp", box: [137, 105, 245, 256], loose: 0.3 }
+        ] },
+        { size: 0.6, canvas: [1081, 894], period: 38, pieces: [
+          { img: "images/understand-carpet-1.webp", box: [0, 0, 1058, 573], loose: 0.55 },
+          { img: "images/understand-carpet-2.webp", box: [521, 565, 560, 329], loose: 0.8 }
+        ] }
+      ]
+    },
+    "to abstract": {
+      bg: "images/love-aurora.jpg", bgOpacity: 1, blend: "normal", dark: true,
+      // rings of dancers circling a centre like planets: w = width, r = how far out, as parts of the window
+      orbit: { cx: 0.6, cy: 0.56, speed: 9, items: [
+        { img: "images/love-dance-1.jpg", w: 0.30, ratio: 0.53, r: 0.12 },
+        { img: "images/love-dance-2.jpg", w: 0.19, ratio: 0.42, r: 0.46 },
+        { img: "images/love-dance-1.jpg", w: 0.12, ratio: 0.53, r: 0.68 },
+        { img: "images/love-dance-2.jpg", w: 0.085, ratio: 0.42, r: 0.30 },
+        { img: "images/love-dance-1.jpg", w: 0.055, ratio: 0.53, r: 0.86 }
+      ] },
+      // the comet crosses the window head first, every so often, at a different size each time
+      comet: { img: "images/love-comet.webp", w: 0.5, ratio: 0.698, first: 6, every: 34, takes: 22 }
+    },
+    "to stay": {
+      // no background image: plain white. Nothing floats here. Each piece arrives quickly, lands, and stays put.
+      // w = width, x/y = where its centre lands, as parts of the window; from = the side it comes in from
+      settle: [
+        { img: "images/stay-house.jpg", w: 0.40, ratio: 0.747, x: 0.72, y: 0.34, rot: -2, from: "right" },
+        { img: "images/stay-bed.webp", w: 0.42, ratio: 0.586, x: 0.72, y: 0.735, rot: 0, from: "bottom" },
+        { img: "images/stay-dog.jpg", w: 0.31, ratio: 0.45, x: 0.715, y: 0.665, rot: 0, from: "top", blend: "multiply" },
+        { img: "images/stay-cat.webp", w: 0.105, ratio: 1.723, x: 0.945, y: 0.69, rot: 0, from: "right" },
+        // left side
+        { img: "images/stay-quilt.jpg", w: 0.20, ratio: 0.844, x: 0.115, y: 0.50, rot: 3, from: "left" },
+        { img: "images/stay-chair.webp", w: 0.105, ratio: 1.324, x: 0.075, y: 0.83, rot: 0, from: "bottom" },
+        { img: "images/stay-tureen.webp", w: 0.10, ratio: 0.662, x: 0.185, y: 0.895, rot: 0, from: "left" }
+      ]
+    },
+    "to tie": {
+      // the whole Earth on black, with bright green threads drawn over it by the page itself
+      bg: "images/tie-earth.jpg", bgOpacity: 1, blend: "normal", bgFit: "contain", bgPos: "64% 50%", page: "#000000", dark: true,
+      // count = how many threads, width = thickness, speed = pixels per second, length = how far each one runs before it stops,
+      // edge = the thin outline that makes one thread look as if it passes over another
+      threads: { count: 8, color: "#0c7a30", edge: "none", width: 3, speed: 110, length: 2400 }
+    },
+    "to place": {
+      // whirlpools drawn by the page, carrying torn scraps of old drawings of hands
+      // where = each whirlpool as [across, down, size] in parts of the window; count = how many scraps
+      page: "#d6e9f6",   // this page's background colour (light blue)
+      pools: { water: "#5d636b", count: 15,
+               scraps: ["images/place-hand-1.jpg", "images/place-hand-2.jpg", "images/place-hand-3.jpg", "images/place-hand-4.jpg", "images/place-hand-5.jpg",
+                        "images/place-hand-6.jpg", "images/place-hand-7.jpg", "images/place-hand-8.jpg", "images/place-hand-9.jpg", "images/place-hand-10.jpg"],
+               where: [[0.15, 0.68, 0.36], [0.8, 0.4, 0.44], [0.6, 0.93, 0.26]] }
+    },
+    "to cultivate": {
+      page: "#fdf6c3",
+      // calm / hot = background colour at rest and when rushing, as [red, green, blue]
+      // x = centre across the window, base = how far its foot sits above the bottom, h = height (parts of the window)
+      grow: { calm: [253, 246, 195], hot: [255, 21, 0],
+        statics: [
+          { img: "images/cultivate-head-side.jpg", ratio: 0.764, x: 0.86, base: 0.0, h: 0.36 },
+          { img: "images/cultivate-head-front.jpg", ratio: 0.653, x: 0.115, base: 0.0, h: 0.34 },
+          { img: "images/cultivate-head-top.jpg", ratio: 0.778, x: 0.955, base: 0.52, h: 0.17 },
+          { img: "images/cultivate-gardener.jpg", ratio: 0.424, x: 0.66, base: 0.0, h: 0.6 }
+        ],
+        plants: [
+          { img: "images/cultivate-plant.jpg", ratio: 0.8, x: 0.865, base: 0.335, h: 0.5 },
+          { img: "images/cultivate-plant.jpg", ratio: 0.8, x: 0.115, base: 0.315, h: 0.36 },
+          { img: "images/cultivate-plant.jpg", ratio: 0.8, x: 0.955, base: 0.675, h: 0.2 },
+          { img: "images/cultivate-plant.jpg", ratio: 0.8, x: 0.76, base: 0.0, h: 0.26 },
+          { img: "images/cultivate-plant.jpg", ratio: 0.8, x: 0.025, base: 0.0, h: 0.2 },
+          { img: "images/cultivate-plant.jpg", ratio: 0.8, x: 0.215, base: 0.0, h: 0.15 }
+        ] }
+    },
+    "to accept": {
+      page: "#baac99",   // the colour of the old print's paper, so the print melts into the page
+      // wheel: where the wheel sits in the print (cx, cy, r as parts of the print) and how fast it turns (degrees a second)
+      // hearts: x, y = centre in the window, w = width as a part of the window's shorter side
+      // sand: x = where the stream falls, rate = how fast the cone fills, max = how high it may get,
+      //       colors = [cone top, cone bottom, pale highlight, dark speck]
+      fate: { img: "images/accept-fates.jpg", ratio: 0.68,
+        wheel: { img: "images/accept-wheel.webp", cx: 0.485, cy: 0.589, r: 0.192, speed: 7 },
+        hearts: [
+          { img: "images/accept-heart-2.jpg", ratio: 0.532, x: 0.105, y: 0.47, w: 0.2, rot: -6 },
+          { img: "images/accept-heart-3.jpg", ratio: 0.902, x: 0.075, y: 0.83, w: 0.2, rot: 5 },
+          { img: "images/accept-heart-1.jpg", ratio: 0.609, x: 0.2, y: 0.69, w: 0.13, rot: 9 },
+          { img: "images/accept-heart-5.jpg", ratio: 1.0, x: 0.4, y: 0.9, w: 0.16, rot: -4 }
+        ],
+        sand: { colors: ["#d9bf85", "#b08d4f", "#f3e6bf", "#8e6d38"], x: 0.3, rate: 230, max: 0.2 } }
+    },
+    "to awaken": {
+      bg: "images/awaken-map.jpg", bgOpacity: 1, blend: "normal", page: "#04050e", dark: true,
+      // takes = seconds from night to full day; glareTakes = seconds for the extra brightening after that;
+      // glare = how washed-out it finally gets (0 to 1); x = where the sun is across the window; from / to = how far down it starts and ends
+      dawn: { sun: "images/awaken-sun.webp", eclipse: "images/awaken-eclipse.webp", takes: 45, glareTakes: 80, glare: 0.45, x: 0.78, from: 0.8, to: 0.4 }
+    },
+    "to circle": {
+      bg: "images/circle-stairs.jpg", bgOpacity: 0.5, blend: "normal",
+      // round things that drift and bounce: d = how wide each is, as a part of the window's shorter side;
+      // speed = how fast they drift, in pixels per second
+      bounce: { speed: 34, credit: "photo: Colin / Wikimedia Commons / CC BY-SA 3.0", items: [
+        { img: "images/circle-dish.webp", d: 0.42 },
+        { img: "images/circle-watch.webp", d: 0.3 },
+        { img: "images/circle-roundel.webp", d: 0.34 },
+        { img: "images/circle-watch.webp", d: 0.15 },
+        { img: "images/circle-roundel.webp", d: 0.19 },
+        { img: "images/circle-dish.webp", d: 0.22 },
+        { img: "images/circle-watch.webp", d: 0.09 },
+        { img: "images/circle-roundel.webp", d: 0.11 }
+      ] }
+    },
+    "to act": {
+      bg: "images/act-scenes.jpg", bgOpacity: 1, blend: "normal", page: "#14161c", dark: true,
+      // each card: n = frames in its strip, ratio = frame width / height, x, y = centre in the window,
+      // h = height as a part of the window, fps = frames a second, rot = tilt in degrees
+      act: { cards: [
+        { img: "images/act-dig.jpg", n: 24, ratio: 0.66, x: 0.86, y: 0.3, h: 0.36, fps: 10, rot: 3 },
+        { img: "images/act-walk.jpg", n: 12, ratio: 0.588, x: 0.1, y: 0.47, h: 0.32, fps: 7, rot: -4 },
+        { img: "images/act-dance.jpg", n: 24, ratio: 0.66, x: 0.8, y: 0.76, h: 0.38, fps: 8, rot: -3 },
+        { img: "images/act-jump.jpg", n: 20, ratio: 0.508, x: 0.12, y: 0.82, h: 0.3, fps: 11, rot: 5 },
+        { img: "images/act-walk.jpg", n: 12, ratio: 0.588, x: 0.955, y: 0.56, h: 0.17, fps: 9, rot: 6 },
+        { img: "images/act-jump.jpg", n: 20, ratio: 0.508, x: 0.69, y: 0.48, h: 0.18, fps: 8, rot: -6 },
+        { img: "images/act-dig.jpg", n: 24, ratio: 0.66, x: 0.225, y: 0.62, h: 0.17, fps: 13, rot: 2 },
+        { img: "images/act-dance.jpg", n: 24, ratio: 0.66, x: 0.66, y: 0.9, h: 0.16, fps: 10, rot: 4 }
+      ] }
+    },
+    "to shape": {
+      bg: "images/shape-columns.jpg",
+      pieces: [
+        { img: "images/shape-dog.png", w: 300 },
+        { img: "images/shape-leaf.jpg", w: 120 },
+        { shape: "circle", color: BLUE, size: 170 },
+        { shape: "square", color: RED, size: 120 },
+        { shape: "triangle", color: YELLOW, size: 160 },
+        { shape: "square", color: YELLOW, size: 58 },
+        { shape: "circle", color: RED, size: 74 },
+        { shape: "triangle", color: BLUE, size: 92 },
+        { shape: "circle", color: YELLOW, size: 38 },
+        { shape: "square", color: BLUE, size: 34 }
+      ]
+    }
+  };
+  var DRIFT = 14;          // how fast pieces float, in pixels per second
+  var FIRST_ARRIVAL = 0.2; // seconds after picking a concept before the first piece floats in
+  var ARRIVAL_GAP = 1.2;   // seconds between each piece floating in
+  var MOUSE_REACH = 190;   // how close the mouse gets before pieces react
+  var artEl = document.getElementById("art");
+  var artFor = null, artCfg = null, artPieces = [], artGroups = [], artFrame = null, artLast = 0, artTime = 0;
+  var artOrbit = null, artComet = null, artSettle = null, artThreads = null, artPools = null, artGrow = null, artFate = null, artDawn = null, artSpin = null, artCurve = null, artAct = null, artRings = null, artBounce = null;
+  var SETTLE_TIME = 0.55;  // seconds each piece takes to land on a "settle" page
+  var SETTLE_GAP = 0.32;   // seconds between one piece landing and the next setting off
+  var mouse = { x: -9999, y: -9999, moved: 0, speed: 0 };
+  var stillMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function smooth(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+
+  // how "together" a group is right now: 0 = drifting apart, 1 = joined into one picture
+  function together(g) {
+    if (stillMotion) return 1;
+    if (g.t < 0) return 0;
+    var ph = (g.t % g.period) / g.period;
+    if (ph < 0.22) return 0;
+    if (ph < 0.42) return smooth((ph - 0.22) / 0.2);
+    if (ph < 0.74) return 1;
+    if (ph < 0.94) return 1 - smooth((ph - 0.74) / 0.2);
+    return 0;
+  }
+
+  function buildArt(name) {
+    var a = ART[name], W = window.innerWidth, H = window.innerHeight;
+    var blend = a.blend || "multiply";
+    artCfg = a;
+    artEl.textContent = "";
+    artEl.style.backgroundColor = a.page || "";   // pictures that blend like ink need the colour on this layer too
+    artPieces = [];
+    artGroups = [];
+    artOrbit = null;
+    artComet = null;
+    artSettle = null;
+    artThreads = null;
+    artPools = null;
+    artGrow = null;
+    artFate = null;
+    artDawn = null;
+    artSpin = null;
+    artCurve = null;
+    artRings = null;
+    artBounce = null;
+    artAct = null;
+    artTime = 0;
+    if (a.bg) {
+      var bg = document.createElement("img");
+      bg.className = "bg";
+      bg.alt = "";
+      bg.src = a.bg;
+      bg.style.mixBlendMode = blend;
+      if (a.bgOpacity != null) bg.style.opacity = a.bgOpacity;
+      if (a.bgFit) bg.style.objectFit = a.bgFit;
+      if (a.bgPos) bg.style.objectPosition = a.bgPos;
+      artEl.appendChild(bg);
+    }
+    if (a.settle) {
+      artSettle = a.settle.map(function (q) {
+        var el = document.createElement("img");
+        el.className = "still";
+        el.alt = "";
+        el.src = q.img;
+        if (q.blend) el.style.mixBlendMode = q.blend;
+        artEl.appendChild(el);
+        return { el: el, cfg: q };
+      });
+      placeSettle(!stillMotion);
+    }
+    if (a.threads) initThreads(a.threads);
+    if (a.pools) initPools(a.pools);
+    if (a.grow) initGrow(a.grow);
+    if (a.fate) initFate(a.fate);
+    if (a.dawn) initDawn(a.dawn);
+    if (a.spin) initSpin(a.spin);
+    if (a.curve) initCurve(a.curve);
+    if (a.rings) initRings(a.rings);
+    if (a.bounce) initBounce(a.bounce);
+    if (a.act) initAct(a.act);
+
+    function add(el, w, h, extra) {
+      el.className = (el.className ? el.className + " " : "") + "piece";
+      el.style.mixBlendMode = blend;
+      artEl.appendChild(el);
+      var speed = DRIFT * (0.6 + Math.random() * 0.8), x, y, tx, ty, d;
+      if (stillMotion) {
+        x = Math.random() * (W - w); y = Math.random() * (H - h);
+      } else {
+        // start just outside a random edge, aimed at a random spot inside the window
+        var side = Math.floor(Math.random() * 4), off = Math.max(w, h) * 1.5;
+        if (side === 0) { x = -off; y = Math.random() * H; }
+        else if (side === 1) { x = W + 10; y = Math.random() * H; }
+        else if (side === 2) { x = Math.random() * W; y = -off; }
+        else { x = Math.random() * W; y = H + 10; }
+        el.style.visibility = "hidden";
+      }
+      tx = W * (0.2 + Math.random() * 0.6) - x; ty = H * (0.2 + Math.random() * 0.6) - y;
+      d = Math.sqrt(tx * tx + ty * ty) || 1;
+      var p = {
+        el: el, w: w, h: h, x: x, y: y,
+        vx: tx / d * speed, vy: ty / d * speed, px: 0, py: 0,
+        rot: Math.random() * 360 - 180, vr: (Math.random() - 0.5) * 4,
+        wait: stillMotion ? 0 : FIRST_ARRIVAL + artPieces.length * ARRIVAL_GAP,
+        opacity: null, loose: 1, group: null, hx: 0, hy: 0
+      };
+      for (var key in extra) p[key] = extra[key];
+      artPieces.push(p);
+      return p;
+    }
+
+    (a.pieces || []).forEach(function (q) {
+      var el;
+      if (q.img) {
+        el = document.createElement("img");
+        el.alt = "";
+        el.src = q.img;
+        el.style.width = q.w + "px";
+        add(el, q.w, q.w, { opacity: q.opacity == null ? null : q.opacity });
+      } else {
+        el = document.createElement("div");
+        el.className = "shape " + q.shape;
+        el.style.width = el.style.height = q.size + "px";
+        el.style.background = q.color;
+        add(el, q.size, q.size, {});
+      }
+    });
+
+    (a.groups || []).forEach(function (cfg, gi) {
+      var gw = cfg.size * Math.min(W, H), f = gw / cfg.canvas[0], gh = cfg.canvas[1] * f;
+      var g = {
+        w: gw, h: gh, period: cfg.period, t: 0,
+        cx: W * (0.42 + Math.random() * 0.3), cy: H * (0.45 + Math.random() * 0.15),
+        vx: (Math.random() < 0.5 ? -1 : 1) * 5, vy: (Math.random() < 0.5 ? -1 : 1) * 3,
+        members: []
+      };
+      cfg.pieces.forEach(function (q) {
+        var el = document.createElement("img"), w = q.box[2] * f, h = q.box[3] * f;
+        el.alt = "";
+        el.src = q.img;
+        el.style.width = w + "px";
+        el.style.height = h + "px";
+        g.members.push(add(el, w, h, { group: g, loose: q.loose, hx: q.box[0] * f - gw / 2, hy: q.box[1] * f - gh / 2 }));
+      });
+      artGroups.push(g);
+    });
+
+    if (a.orbit) {
+      var o = a.orbit, n = o.items.length;
+      artOrbit = { cx: o.cx, cy: o.cy, speed: o.speed, items: [] };
+      // faint orbit lines, like an old astronomy plate
+      o.items.forEach(function (q) {
+        var ring = document.createElement("div");
+        ring.className = "ring";
+        artEl.appendChild(ring);
+        q._ring = ring;
+      });
+      o.items.forEach(function (q, i) {
+        var el = document.createElement("img");
+        el.className = "disc";
+        el.alt = "";
+        el.src = q.img;
+        el.style.visibility = "hidden";
+        artEl.appendChild(el);
+        artOrbit.items.push({
+          el: el, ring: q._ring, w: q.w, ratio: q.ratio, r: q.r,
+          th: Math.random() * 360, extra: 0, dir: i % 2 ? -1 : 1, kick: 0.5 + Math.random(),
+          wait: stillMotion ? 0 : 1 + i * 1.8, grow: stillMotion ? 1 : 0
+        });
+      });
+    }
+    if (a.comet) {
+      var c = a.comet, cel = document.createElement("img");
+      cel.className = "comet";
+      cel.alt = "";
+      cel.src = c.img;
+      cel.style.visibility = "hidden";
+      artEl.appendChild(cel);
+      artComet = { el: cel, cfg: c, t: -c.first, pass: null };
+    }
+
+    // shuffle the order pieces arrive in
+    var waits = artPieces.map(function (q) { return q.wait; });
+    for (var i = waits.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = waits[i]; waits[i] = waits[j]; waits[j] = t; }
+    artPieces.forEach(function (q, k) { q.wait = waits[k]; });
+    // a group starts coming together a few seconds after its last cut-out has arrived
+    artGroups.forEach(function (g, gi) {
+      var last = 0;
+      g.members.forEach(function (m) { last = Math.max(last, m.wait); });
+      g.t = -(last + 2 + gi * 6) + g.period * 0.22;
+    });
+    artFor = name;
+  }
+
+  function drawArt(dt) {
+    var W = window.innerWidth, H = window.innerHeight, mode = (artCfg && artCfg.mouse) || "flee";
+    artTime += dt;
+    artGroups.forEach(function (g) {
+      g.t += dt;
+      g.cx += g.vx * dt; g.cy += g.vy * dt;
+      if (g.cx < W * 0.34 || g.cx > W * 0.74) g.vx *= -1;
+      if (g.cy < H * 0.4 || g.cy > H * 0.62) g.vy *= -1;
+      g.k = together(g);
+    });
+    artPieces.forEach(function (p) {
+      if (p.wait > 0) { p.wait -= dt; if (p.wait > 0) return; p.el.style.visibility = "visible"; }
+      var k = p.group ? p.group.k : 0;
+      // free drifting
+      p.x += (p.vx + p.px) * dt;
+      p.y += (p.vy + p.py) * dt;
+      p.rot += p.vr * dt;
+      if (p.rot > 180) p.rot -= 360; else if (p.rot < -180) p.rot += 360;
+      var m = Math.max(p.w, p.h) * 1.6;
+      if (p.x > W + 20) p.x = -m; else if (p.x < -m - 20) p.x = W;
+      if (p.y > H + 20) p.y = -m; else if (p.y < -m - 20) p.y = H;
+      // where it is drawn: its own drift, or pulled into place in its group
+      var X = p.x, Y = p.y, rot = p.rot, scale = p.loose, base = p.opacity;
+      if (p.group) {
+        X = p.x * (1 - k) + (p.group.cx + p.hx) * k;
+        Y = p.y * (1 - k) + (p.group.cy + p.hy) * k;
+        rot = p.rot * (1 - k);
+        scale = p.loose * (1 - k) + (1 + 0.035 * Math.sin(artTime * 0.9)) * k;
+        base = 0.5 + 0.5 * k;
+      }
+      // the mouse
+      var cx = X + p.w / 2, cy = Y + p.h / 2, dx = cx - mouse.x, dy = cy - mouse.y, d = Math.sqrt(dx * dx + dy * dy);
+      var reach = mode === "solid" ? Math.max(MOUSE_REACH, Math.max(p.w, p.h) * scale * 0.6) : MOUSE_REACH;
+      var near = d < reach ? 1 - d / reach : 0;
+      if (mode === "flee") {
+        if (near > 0 && d > 0.01) { p.px += dx / d * near * 420 * dt; p.py += dy / d * near * 420 * dt; }
+      } else if (near > 0) {
+        var n = smooth(near);
+        if (base != null) base = base + (1 - base) * n;
+        scale *= 1 + 0.12 * n * (1 - k);
+      }
+      p.px *= Math.pow(0.25, dt);
+      p.py *= Math.pow(0.25, dt);
+      if (base != null) p.el.style.opacity = base.toFixed(3);
+      p.el.style.transform = "translate(" + X.toFixed(1) + "px," + Y.toFixed(1) + "px) rotate(" + rot.toFixed(1) + "deg) scale(" + scale.toFixed(3) + ")";
+    });
+    if (artOrbit) drawOrbit(dt);
+    if (artComet) drawComet(dt);
+    if (artThreads) drawThreads(dt);
+    if (artPools) drawPools(dt);
+    if (artGrow) drawGrow(dt);
+    if (artFate) drawFate(dt);
+    if (artDawn) drawDawn(dt);
+    if (artSpin) drawSpin(dt);
+    if (artCurve) drawCurve(dt);
+    if (artRings) drawRings(dt);
+    if (artBounce) drawBounce(dt);
+    if (artAct) drawAct(dt);
+  }
+
+  // "settle" pages: put each piece where it belongs. With animate, it starts off-screen and lands quickly.
+  function placeSettle(animate) {
+    var W = window.innerWidth, H = window.innerHeight, U = Math.min(W, H * 1.9);
+    artSettle.forEach(function (it, i) {
+      var q = it.cfg, w = q.w * U, h = w * q.ratio;
+      var x = q.x * W - w / 2, y = q.y * H - h / 2;
+      var end = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) rotate(" + (q.rot || 0) + "deg)";
+      it.el.style.width = w + "px";
+      it.el.style.height = h + "px";
+      if (!animate) { it.el.style.transition = "none"; it.el.style.transform = end; return; }
+      var sx = x, sy = y;
+      if (q.from === "right") sx = W + 40; else if (q.from === "left") sx = -w - 40;
+      else if (q.from === "top") sy = -h - 40; else sy = H + 40;
+      it.el.style.transition = "none";
+      it.el.style.transform = "translate(" + sx.toFixed(1) + "px," + sy.toFixed(1) + "px) rotate(" + ((q.rot || 0) + 6) + "deg)";
+      void it.el.offsetWidth;   // make the browser register the starting spot before moving
+      it.el.style.transition = "transform " + SETTLE_TIME + "s cubic-bezier(0.2, 0.9, 0.3, 1.06) " + (0.2 + i * SETTLE_GAP) + "s";
+      it.el.style.transform = end;
+    });
+  }
+  window.addEventListener("resize", function () { if (artSettle && artFrame !== undefined && document.body.classList.contains("has-art")) placeSettle(false); });
+
+  // "to tie": no pictures. Threads grow across the page, wander, loop, and tie themselves
+  // (and each other) into knots. Each new stretch of thread is drawn over what is already there,
+  // with a thin white edge, so crossings look like one thread passing over another.
+  function initThreads(cfg) {
+    var W = window.innerWidth, H = window.innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    var cv = document.createElement("canvas");
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    artEl.appendChild(cv);
+    var ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    ctx.lineJoin = "round";
+    var list = [];
+    for (var i = 0; i < cfg.count; i++) {
+      var side = i % 4, x, y;
+      if (side === 0) { x = -10; y = H * (0.15 + Math.random() * 0.7); }
+      else if (side === 1) { x = W + 10; y = H * (0.15 + Math.random() * 0.7); }
+      else if (side === 2) { x = W * (0.1 + Math.random() * 0.8); y = -10; }
+      else { x = W * (0.1 + Math.random() * 0.8); y = H + 10; }
+      list.push({
+        x: x, y: y, a: Math.atan2(H / 2 - y, W / 2 - x) + (Math.random() - 0.5),
+        k: 0, kt: 0, mode: "wander", left: 0, sign: 1, phase: 0,
+        next: 120 + Math.random() * 380,          // distance until it next loops or knots by itself
+        cool: 0, len: 0, max: cfg.length * (0.7 + Math.random() * 0.6),
+        w: cfg.width * (0.8 + Math.random() * 0.5), wait: i * 0.7
+      });
+    }
+    artThreads = { ctx: ctx, cfg: cfg, list: list, W: W, H: H };
+    if (stillMotion) { for (var n = 0; n < 4000; n++) drawThreads(0.05); }
+  }
+
+  function startKnot(t, sign) {
+    t.mode = "knot"; t.sign = sign; t.phase = Math.random() * 6.28;
+    t.left = 6.28 * (2.2 + Math.random() * 1.3);
+  }
+
+  function drawThreads(dt) {
+    var T = artThreads, ctx = T.ctx, W = T.W, H = T.H, DS = 2;
+    T.list.forEach(function (t, ti) {
+      if (t.wait > 0) { t.wait -= dt; return; }
+      if (t.len >= t.max) return;
+      var steps = Math.max(1, Math.round(T.cfg.speed * dt / DS));
+      for (var s = 0; s < steps && t.len < t.max; s++) {
+        if (t.mode === "wander") {
+          if (Math.random() < 0.02) t.kt = (Math.random() - 0.5) * 0.045;
+          t.k += (t.kt - t.k) * 0.04;
+          // turn back toward the middle near the edges
+          var m = 50;
+          if (t.len > 80 && (t.x < m || t.x > W - m || t.y < m || t.y > H - m)) {
+            var want = Math.atan2(H / 2 - t.y, W / 2 - t.x), diff = Math.atan2(Math.sin(want - t.a), Math.cos(want - t.a));
+            t.k = 0.03 * (diff > 0 ? 1 : -1);
+          }
+          // lean toward the mouse when it is close
+          var mx = mouse.x - t.x, my = mouse.y - t.y, md = Math.sqrt(mx * mx + my * my);
+          if (md < 260 && md > 20) {
+            var wm = Math.atan2(my, mx), dm = Math.atan2(Math.sin(wm - t.a), Math.cos(wm - t.a));
+            t.k += 0.0025 * (dm > 0 ? 1 : -1);
+          }
+          t.cool -= DS; t.next -= DS;
+          if (t.cool <= 0) {
+            // two thread ends that meet tie a knot together
+            for (var j = 0; j < T.list.length; j++) {
+              var o = T.list[j];
+              if (j === ti || o.wait > 0 || o.len >= o.max || o.mode !== "wander" || o.cool > 0) continue;
+              var dx = o.x - t.x, dy = o.y - t.y;
+              if (dx * dx + dy * dy < 45 * 45) { startKnot(t, 1); startKnot(o, -1); break; }
+            }
+          }
+          if (t.mode === "wander" && t.next <= 0) {
+            if (Math.random() < 0.55) {
+              t.mode = "loop"; t.sign = Math.random() < 0.5 ? -1 : 1;
+              t.k = t.sign / (10 + Math.random() * 18);
+              t.left = 6.28 * (1 + Math.random() * 0.7);
+            } else startKnot(t, Math.random() < 0.5 ? -1 : 1);
+          }
+        } else {
+          if (t.mode === "knot") {
+            t.phase += 0.09;
+            t.k = t.sign / (8 + 5 * Math.sin(t.phase));   // the radius tightens and loosens, so the loops overlap
+          }
+          t.left -= Math.abs(t.k) * DS;
+          if (t.left <= 0) { t.mode = "wander"; t.kt = 0; t.next = 140 + Math.random() * 420; t.cool = 160; }
+        }
+        var px = t.x, py = t.y;
+        t.a += t.k * DS;
+        t.x += Math.cos(t.a) * DS;
+        t.y += Math.sin(t.a) * DS;
+        t.len += DS;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(t.x, t.y);
+        if (T.cfg.edge !== "none") { ctx.lineCap = "butt"; ctx.strokeStyle = T.cfg.edge || "#ffffff"; ctx.lineWidth = t.w + 4; ctx.stroke(); }
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(t.x, t.y);
+        ctx.lineCap = "round"; ctx.strokeStyle = T.cfg.color; ctx.lineWidth = t.w; ctx.stroke();
+      }
+    });
+  }
+
+  // "to place": whirlpools turn on the page and torn scraps of hand drawings circle them, drifting inward.
+  // A scrap that reaches the middle is spat out to the edge of a pool (often a different one).
+  // Scraps that meet link up and circle together for a while, then let go. The mouse stirs the water.
+  function initPools(cfg) {
+    var W = window.innerWidth, H = window.innerHeight, U = Math.min(W, H), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var cv = document.createElement("canvas");
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    artEl.appendChild(cv);
+    var ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    ctx.lineCap = "round";
+    var pools = cfg.where.map(function (q, i) {
+      var flecks = [];
+      for (var f = 0; f < 46; f++) flecks.push({ r: 0.1 + Math.random() * 0.88, a: Math.random() * 6.28, len: 0.12 + Math.random() * 0.4 });
+      return { x: q[0] * W, y: q[1] * H, R: q[2] * U, dir: i % 2 ? -1 : 1, rot: Math.random() * 6, spin: 1, flecks: flecks };
+    });
+    var pics = cfg.scraps.map(function (src) { var im = new Image(); im.src = src; return im; });
+    // a torn-paper outline: points round the edge of the scrap, each pushed in by a random amount
+    function torn() {
+      var pts = [], n = 4, j = function () { return Math.random() * 0.09; };
+      for (var a = 0; a < n; a++) pts.push([a / n, j()]);
+      for (a = 0; a < n; a++) pts.push([1 - j(), a / n]);
+      for (a = 0; a < n; a++) pts.push([1 - a / n, 1 - j()]);
+      for (a = 0; a < n; a++) pts.push([j(), 1 - a / n]);
+      return pts;
+    }
+    var items = [];
+    for (var i = 0; i < cfg.count; i++) {
+      var p = i % pools.length;
+      items.push({
+        p: p, rr: pools[p].R * (0.3 + Math.random() * 0.7), ang: Math.random() * 6.28,
+        im: pics[i % pics.length], w: (0.075 + Math.random() * 0.1) * U, edge: torn(),
+        rot: (Math.random() - 0.5) * 1.2, vr: (Math.random() - 0.5) * 0.25,
+        wait: stillMotion ? 0 : 0.4 + i * 0.5, mode: "orbit", lead: null, mate: null, pair: 0, cool: Math.random() * 6,
+        x: 0, y: 0, sx: 0, sy: 0, tx: 0, ty: 0, t: 0, q: 0, qr: 0, qa: 0
+      });
+    }
+    artPools = { ctx: ctx, cfg: cfg, pools: pools, items: items, W: W, H: H };
+  }
+
+  function unlinkDot(it) {
+    var m = it.mate || it.lead;
+    if (m) { m.mate = m.lead = null; m.cool = 5; }
+    it.mate = it.lead = null; it.cool = 5;
+  }
+
+  function sendDot(it, P, toOther) {
+    if (it.mate || it.lead) unlinkDot(it);
+    var q = it.p;
+    if (toOther && P.pools.length > 1) { while (q === it.p) q = Math.floor(Math.random() * P.pools.length); }
+    it.q = q; it.qr = P.pools[q].R * (0.82 + Math.random() * 0.18); it.qa = Math.random() * 6.28;
+    it.sx = it.x; it.sy = it.y;
+    it.tx = P.pools[q].x + it.qr * Math.cos(it.qa); it.ty = P.pools[q].y + it.qr * Math.sin(it.qa);
+    it.t = 0; it.mode = "travel";
+  }
+
+  function drawPools(dt) {
+    var P = artPools, ctx = P.ctx;
+    ctx.clearRect(0, 0, P.W, P.H);
+    // the water
+    P.pools.forEach(function (p) {
+      var dx = mouse.x - p.x, dy = mouse.y - p.y, inside = dx * dx + dy * dy < p.R * p.R;
+      var want = inside ? 1 + Math.min(4, mouse.speed / 220) : 1;
+      p.spin += (want - p.spin) * Math.min(1, dt * 2);
+      p.rot += dt * 0.45 * p.dir * p.spin;
+      // the water: many grey arms winding into the centre, heavier and darker toward the middle
+      // and fading out at the rim, with short flecks carried round between them
+      ctx.strokeStyle = P.cfg.water;
+      var ARMS = 9;
+      for (var k = 0; k < ARMS; k++) {
+        var px = 0, py = 0, off = k * 6.2832 / ARMS, wob = 0.5 + 0.5 * Math.sin(k * 2.4);
+        for (var r = 3; r <= p.R; r += 5) {
+          var th = p.rot + off + p.dir * 3.1 * Math.log(r / 3);
+          var x = p.x + r * Math.cos(th), y = p.y + r * Math.sin(th), f = 1 - r / p.R;
+          if (r > 3) {
+            ctx.globalAlpha = 0.06 + 0.7 * Math.pow(f, 0.7) * (0.55 + 0.45 * wob);
+            ctx.lineWidth = 0.5 + 2.4 * f * (0.5 + 0.5 * wob);
+            ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();
+          }
+          px = x; py = y;
+        }
+      }
+      p.flecks.forEach(function (q) {
+        var r = q.r * p.R, f = 1 - q.r, a0 = q.a + p.rot * (0.6 + 1.6 * f) * 1.0;
+        ctx.globalAlpha = 0.12 + 0.5 * f;
+        ctx.lineWidth = 0.8 + 1.2 * f;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, a0, a0 + q.len);
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+    });
+    // the dots
+    var live = P.items.filter(function (it) { if (it.wait > 0) { it.wait -= dt; return false; } return true; });
+    live.forEach(function (it) {
+      var p = P.pools[it.p];
+      it.cool -= dt;
+      if (it.mode === "travel") {
+        it.t += dt / 2.4;
+        var u = smooth(it.t), arc = Math.sin(Math.PI * Math.min(1, it.t)) * 45;
+        var vx = it.tx - it.sx, vy = it.ty - it.sy, vl = Math.sqrt(vx * vx + vy * vy) || 1;
+        it.x = it.sx + vx * u - vy / vl * arc;
+        it.y = it.sy + vy * u + vx / vl * arc;
+        if (it.t >= 1) { it.p = it.q; it.rr = it.qr; it.ang = it.qa; it.mode = "orbit"; it.cool = 3; }
+        return;
+      }
+      if (it.lead) {                       // holding hands: follow the one in front
+        it.rr = it.lead.rr;
+        it.ang = it.lead.ang - p.dir * ((it.w + it.lead.w) * 0.55 / Math.max(40, it.rr));
+      } else {
+        it.ang += p.dir * p.spin * dt * 3.5 / Math.sqrt(it.rr + 4);
+        it.rr -= dt * 3.2 * p.spin;        // slowly drawn inward
+        if (it.mate) { it.pair -= dt; if (it.pair <= 0) unlinkDot(it); }
+      }
+      it.x = p.x + it.rr * Math.cos(it.ang);
+      it.y = p.y + it.rr * Math.sin(it.ang);
+      if (!it.lead) {
+        if (it.rr < 26) sendDot(it, P, Math.random() < 0.6);                             // swallowed, then spat out
+        else if (it.rr > p.R * 0.8 && Math.random() < dt * 0.03) sendDot(it, P, true);   // slips into another pool
+      }
+    });
+    // dots that meet take hands
+    for (var i = 0; i < live.length; i++) {
+      var a = live[i];
+      if (a.mode !== "orbit" || a.mate || a.lead || a.cool > 0) continue;
+      for (var j = i + 1; j < live.length; j++) {
+        var b = live[j];
+        if (b.p !== a.p || b.mode !== "orbit" || b.mate || b.lead || b.cool > 0) continue;
+        var ex = a.x - b.x, ey = a.y - b.y;
+        if (ex * ex + ey * ey < 70 * 70 && a.rr > 60) { a.mate = b; b.lead = a; a.pair = 6 + Math.random() * 7; break; }
+      }
+    }
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 1.2;
+    live.forEach(function (it) {
+      if (!it.lead) return;
+      ctx.beginPath(); ctx.moveTo(it.lead.x, it.lead.y); ctx.lineTo(it.x, it.y); ctx.stroke();
+    });
+    live.forEach(function (it) {
+      var im = it.im;
+      if (!im.complete || !im.naturalWidth) return;
+      var w = it.w, h = w * im.naturalHeight / im.naturalWidth;
+      it.rot += it.vr * dt;
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      ctx.rotate(it.rot);
+      ctx.beginPath();
+      it.edge.forEach(function (q, k) { var x = (q[0] - 0.5) * w, y = (q[1] - 0.5) * h; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(im, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    });
+  }
+
+  // "to cultivate": slow down. The page reads how fast the mouse is moving.
+  // Calm: the background rests at pale yellow and the plants grow.
+  // Rushing: the background heats toward red, everything shakes, and the plants shrink back.
+  function initGrow(cfg) {
+    function make(q, cls) {
+      var el = document.createElement("img");
+      el.className = "grow";
+      el.alt = "";
+      el.src = q.img;
+      artEl.appendChild(el);
+      return el;
+    }
+    var items = [];
+    cfg.statics.forEach(function (q) { items.push({ el: make(q), q: q, g: 1, plant: false, wait: 0 }); });
+    cfg.plants.forEach(function (q, i) {
+      items.push({ el: make(q), q: q, g: stillMotion ? 1 : 0, plant: true, wait: 1.5 + i * 1.4, rate: 0.045 + Math.random() * 0.04, sway: Math.random() * 6 });
+    });
+    mouse.speed = 0; mouse.moved = 0;   // start calm, whatever the mouse did to get here
+    artGrow = { cfg: cfg, items: items, heat: 0 };
+  }
+
+  function drawGrow(dt) {
+    var G = artGrow, W = window.innerWidth, H = window.innerHeight, c = G.cfg;
+    var target = Math.max(0, Math.min(1, mouse.speed / 900));
+    G.heat += (target - G.heat) * Math.min(1, dt * (target > G.heat ? 3.5 : 0.45));
+    var h = G.heat, calm = h < 0.18;
+    var mix = function (i) { return Math.round(c.calm[i] + (c.hot[i] - c.calm[i]) * h); };
+    var col = "rgb(" + mix(0) + "," + mix(1) + "," + mix(2) + ")";
+    document.body.style.backgroundColor = col;
+    artEl.style.backgroundColor = col;   // the pictures blend into this layer, so it carries the colour too
+    G.items.forEach(function (it) {
+      var q = it.q, hh = q.h * H, ww = hh * q.ratio;
+      var x = q.x * W - ww / 2, y = H - q.base * H - hh;
+      if (it.plant) {
+        if (it.wait > 0) it.wait -= dt;
+        else if (calm) it.g = Math.min(1, it.g + dt * it.rate);
+        else it.g = Math.max(0.06, it.g - dt * h * 0.5);
+      }
+      // a little movement only changes the colour; shaking starts once the page is well over half way to red
+      var shake = Math.max(0, (h - 0.6) / 0.4);
+      var jx = (Math.random() - 0.5) * 10 * shake, jy = (Math.random() - 0.5) * 10 * shake;
+      var lean = it.plant ? 2.2 * Math.sin(artTime * 0.5 + it.sway) * (1 - h) : 0;
+      it.el.style.width = ww + "px";
+      it.el.style.height = hh + "px";
+      it.el.style.transform = "translate(" + (x + jx).toFixed(1) + "px," + (y + jy).toFixed(1) + "px) rotate(" + lean.toFixed(2) + "deg) scale(" + smooth(it.g).toFixed(3) + ")";
+    });
+  }
+
+  // "to accept": the visitor controls nothing that matters.
+  // The old print sits still; its wheel of fortune turns at its own pace and ignores the mouse.
+  // Hearts beat. They slip away if you reach for them and settle back when you stop.
+  // Sand falls the whole time and piles up along the bottom.
+  function initFate(cfg) {
+    var W = window.innerWidth, H = window.innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    function pic(src, cls) {
+      var el = document.createElement("img");
+      el.className = cls; el.alt = ""; el.src = src;
+      artEl.appendChild(el);
+      return el;
+    }
+    var bg = pic(cfg.img, "fatebg"), wheel = pic(cfg.wheel.img, "fatepiece");
+    var cv = document.createElement("canvas");
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    artEl.appendChild(cv);
+    var ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    var hearts = cfg.hearts.map(function (q, i) {
+      var el = pic(q.img, "fatepiece heart");
+      return { el: el, q: q, ox: 0, oy: 0, off: i * 0.07 };
+    });
+    var cols = Math.ceil(W / 2) + 2, pile = [], specks = [];
+    for (var i = 0; i < cols; i++) pile.push(0);
+    // speckles: each has a fixed place in the cone (how far from the middle, how far up) so they don't flicker
+    for (i = 0; i < 900; i++) specks.push({ dx: (Math.random() + Math.random() - 1) * W * 0.3, f: Math.pow(Math.random(), 0.7), j: Math.random() * 2, a: 0.25 + Math.random() * 0.5 });
+    artFate = { cfg: cfg, bg: bg, wheel: wheel, ang: Math.random() * 360, hearts: hearts, ctx: ctx, W: W, H: H, grains: [], pile: pile, specks: specks };
+  }
+
+  function drawFate(dt) {
+    var F = artFate, c = F.cfg, W = window.innerWidth, H = window.innerHeight, U = Math.min(W, H);
+    // the print: on the right, tall enough to run off the top and bottom, centred on its wheel
+    var w = Math.max(0.5 * W, H * 1.1 * c.ratio), h = w / c.ratio, left = W - w;
+    var top = Math.min(0, Math.max(H - h, H / 2 - c.wheel.cy * h));
+    F.bg.style.width = w + "px"; F.bg.style.height = h + "px";
+    F.bg.style.transform = "translate(" + left.toFixed(1) + "px," + top.toFixed(1) + "px)";
+    // the wheel: turns by itself, always at the same speed
+    var d = 2 * c.wheel.r * w;
+    F.ang += c.wheel.speed * dt;
+    F.wheel.style.width = F.wheel.style.height = d + "px";
+    F.wheel.style.transform = "translate(" + (left + c.wheel.cx * w - d / 2).toFixed(1) + "px," + (top + c.wheel.cy * h - d / 2).toFixed(1) + "px) rotate(" + F.ang.toFixed(2) + "deg)";
+    // the hearts: a double beat, a little over once a second
+    F.hearts.forEach(function (it) {
+      var q = it.q, ww = q.w * U, hh = ww / q.ratio, hx = q.x * W, hy = q.y * H;
+      var t = ((artTime + it.off) % 1.15) / 1.15;
+      var beat = Math.exp(-Math.pow((t - 0.08) / 0.05, 2)) + 0.6 * Math.exp(-Math.pow((t - 0.3) / 0.06, 2));
+      var dx = hx + it.ox - mouse.x, dy = hy + it.oy - mouse.y, dist = Math.sqrt(dx * dx + dy * dy), reach = ww * 0.9 + 60;
+      if (dist < reach && dist > 0.01 && mouse.speed > 30) {          // reaching for it: it slips away
+        it.ox += dx / dist * (1 - dist / reach) * 900 * dt;
+        it.oy += dy / dist * (1 - dist / reach) * 900 * dt;
+      } else if (mouse.speed < 30) {                                  // you stopped: it comes back to rest
+        it.ox *= Math.pow(0.35, dt); it.oy *= Math.pow(0.35, dt);
+      }
+      it.el.style.width = ww + "px"; it.el.style.height = hh + "px";
+      it.el.style.transform = "translate(" + (hx + it.ox - ww / 2).toFixed(1) + "px," + (hy + it.oy - hh / 2).toFixed(1) + "px) rotate(" + (q.rot || 0) + "deg) scale(" + (1 + 0.075 * beat).toFixed(3) + ")";
+    });
+    // the sand: one hair-thin stream of very fine grains, as in an hourglass, building a soft cone
+    var ctx = F.ctx, P = F.pile, n = P.length, sd = c.sand, CW = 2;
+    var sx = sd.x * F.W, mid = Math.round(sx / CW), cap = F.H * sd.max;
+    if (P[mid] < cap) {                                // sand lands across a small patch, so the top is rounded, not a point
+      var add = sd.rate * dt / (9 * CW);
+      for (var k = -6; k <= 6; k++) P[mid + k] += add * (1 - Math.abs(k) / 7) * 1.3;
+    }
+    for (var pass = 0; pass < 6; pass++) {            // grains slide until the slope is gentle enough to hold
+      for (var i = 1; i < n - 1; i++) {
+        var dl = P[i] - P[i - 1], dr = P[i] - P[i + 1];
+        if (dl > 1.25 && dl >= dr) { P[i] -= dl * 0.25; P[i - 1] += dl * 0.25; }
+        else if (dr > 1.25) { P[i] -= dr * 0.25; P[i + 1] += dr * 0.25; }
+      }
+    }
+    ctx.clearRect(0, 0, F.W, F.H);
+    var topY = F.H - P[mid];
+    // the falling stream: hundreds of tiny flecks redrawn each frame so it shimmers, a little wider lower down
+    for (i = 0; i < 420; i++) {
+      var fy = Math.random() * topY, spread = 0.7 + 2.6 * (fy / F.H);
+      var fx = sx + (Math.random() + Math.random() + Math.random() - 1.5) * spread;
+      ctx.globalAlpha = 0.45 + Math.random() * 0.55;
+      ctx.fillStyle = sd.colors[i % 3 === 0 ? 3 : (i % 3 === 1 ? 1 : 2)];   // dark, mid and pale grains
+      ctx.fillRect(fx, fy, 1, 1);
+    }
+    // a few grains skip off the top of the cone and roll down its sides
+    if (Math.random() < dt * 26) F.grains.push({ x: sx, y: topY - 1, vx: (Math.random() - 0.5) * 70, vy: -20 - Math.random() * 35 });
+    for (i = F.grains.length - 1; i >= 0; i--) {
+      var gr = F.grains[i];
+      gr.vy += 420 * dt; gr.x += gr.vx * dt; gr.y += gr.vy * dt;
+      var col = Math.max(0, Math.min(n - 1, Math.round(gr.x / CW)));
+      if (gr.y >= F.H - P[col]) { F.grains.splice(i, 1); continue; }
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = sd.colors[i % sd.colors.length];
+      ctx.fillRect(gr.x, gr.y, 1, 1);
+    }
+    // the cone: soft body, a pale edge where the light catches it, and fixed speckles so it reads as grains
+    ctx.globalAlpha = 1;
+    var grad = ctx.createLinearGradient(0, F.H - cap, 0, F.H);
+    grad.addColorStop(0, sd.colors[0]); grad.addColorStop(1, sd.colors[1]);
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.moveTo(0, F.H);
+    for (i = 0; i < n; i++) ctx.lineTo(i * CW, F.H - P[i]);
+    ctx.lineTo(F.W, F.H); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = sd.colors[2]; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    var started = false;
+    for (i = 0; i < n; i++) { if (P[i] < 0.6) { started = false; continue; } if (started) ctx.lineTo(i * CW, F.H - P[i]); else { ctx.moveTo(i * CW, F.H - P[i]); started = true; } }
+    ctx.stroke();
+    F.specks.forEach(function (q, k) {
+      var ci = Math.max(0, Math.min(n - 1, mid + Math.round(q.dx / CW))), hgt = P[ci];
+      if (hgt < 3) return;
+      ctx.globalAlpha = q.a;
+      ctx.fillStyle = sd.colors[k % 2 ? 2 : 3];
+      ctx.fillRect(ci * CW + q.j, F.H - hgt * q.f, 0.9, 0.9);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // "to awaken": the page starts in the dark and gets brighter and brighter.
+  // An eclipse hangs in the night; it gives way to a sun that rises, grows and slowly turns.
+  // In the dark, a quivering ring of light follows the cursor and shows what is underneath.
+  // Once it is full day the light keeps climbing until it starts to wash the page out.
+  function initDawn(cfg) {
+    function mk(tag, cls, src) {
+      var el = document.createElement(tag);
+      el.className = cls;
+      if (src) { el.alt = ""; el.src = src; }
+      artEl.appendChild(el);
+      return el;
+    }
+    artDawn = { cfg: cfg, t: stillMotion ? cfg.takes : 0,
+      shade: mk("div", "dawnfull"), eclipse: mk("img", "dawnpiece", cfg.eclipse), sun: mk("img", "dawnpiece", cfg.sun),
+      glare: mk("div", "dawnfull"), ring: mk("div", "dawnring") };
+    artDawn.glare.style.background = "#fffdf2";
+  }
+
+  function drawDawn(dt) {
+    var D = artDawn, c = D.cfg, W = window.innerWidth, H = window.innerHeight, U = Math.min(W, H);
+    D.t += dt;
+    var b = smooth(D.t / c.takes);                               // 0 = night, 1 = full day
+    var over = smooth((D.t - c.takes) / c.glareTakes);           // after that: brighter still
+    var dark = 0.95 * (1 - b);
+    // the night, with a hole of light round the cursor
+    var r = 85 + 6 * Math.sin(artTime * 9) + 3 * Math.sin(artTime * 23), on = mouse.x > -999;
+    D.shade.style.background = on
+      ? "radial-gradient(circle at " + mouse.x + "px " + mouse.y + "px, rgba(4,5,14,0) 0, rgba(4,5,14," + (dark * 0.25).toFixed(3) + ") " + (r - 6).toFixed(0) + "px, rgba(4,5,14," + dark.toFixed(3) + ") " + (r + 70).toFixed(0) + "px)"
+      : "rgba(4,5,14," + dark.toFixed(3) + ")";
+    D.ring.style.display = on ? "block" : "none";
+    D.ring.style.width = D.ring.style.height = (2 * r) + "px";
+    D.ring.style.opacity = (0.25 + 0.75 * (1 - b)).toFixed(3);
+    D.ring.style.transform = "translate(" + (mouse.x - r).toFixed(1) + "px," + (mouse.y - r).toFixed(1) + "px)";
+    // eclipse, then sun: rising from low on the right
+    var cx = W * c.x, cy = H * (c.from + (c.to - c.from) * b);
+    var s = U * (0.3 + 0.28 * b + 0.25 * over), es = s * 1.7;
+    D.sun.style.width = s + "px";
+    D.sun.style.opacity = smooth((b - 0.12) / 0.4).toFixed(3);
+    D.sun.style.transform = "translate(" + (cx - s / 2).toFixed(1) + "px," + (cy - s * 1.01 / 2).toFixed(1) + "px) rotate(" + (D.t * 2.2).toFixed(2) + "deg)";
+    D.eclipse.style.width = D.eclipse.style.height = es + "px";
+    D.eclipse.style.opacity = (1 - smooth(b / 0.45)).toFixed(3);
+    D.eclipse.style.transform = "translate(" + (cx - es / 2).toFixed(1) + "px," + (cy - es / 2).toFixed(1) + "px)";
+    D.glare.style.opacity = (c.glare * over).toFixed(3);
+    document.body.classList.toggle("art-dark", b < 0.6);         // white title at night, black by day
+  }
+
+  // "to circle": same-size black circles scattered over the staircase, never touching.
+  // Each circle is made of curved arrows that chase each other round and round. The mouse does nothing.
+  function initSpin(cfg) {
+    var W = window.innerWidth, H = window.innerHeight, U = Math.min(W, H), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var cv = document.createElement("canvas");
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%";
+    artEl.appendChild(cv);
+    var ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    var R = U * cfg.size, list = [];
+    // spread them evenly over the whole window, corners included: each new circle goes in
+    // the best of many random spots, the one furthest from the circles already placed
+    while (list.length < cfg.count) {
+      var bx = 0, by = 0, best = -1;
+      for (var c = 0; c < 40; c++) {
+        var cx = R * 1.4 + Math.random() * (W - R * 2.8), cy = R * 1.4 + Math.random() * (H - R * 2.8), near = Infinity;
+        for (var i = 0; i < list.length; i++) {
+          var dx = list[i].x - cx, dy = list[i].y - cy;
+          near = Math.min(near, dx * dx + dy * dy);
+        }
+        if (near > best) { best = near; bx = cx; by = cy; }
+      }
+      if (best < R * R * cfg.gap * cfg.gap) break;
+      var x = bx, y = by;
+      list.push({ x: x, y: y, a: Math.random() * 6.28, dir: Math.random() < 0.5 ? -1 : 1,
+        v: cfg.speed * (0.6 + Math.random() * 0.9), n: 2 + Math.floor(Math.random() * 3),
+        wait: stillMotion ? 0 : 0.2 + list.length * 0.12, grow: stillMotion ? 1 : 0 });
+    }
+    if (cfg.credit) {
+      var cr = document.createElement("div");
+      cr.textContent = cfg.credit;
+      cr.style.cssText = "position:absolute;right:10px;bottom:8px;font-size:10px;color:#111;background:rgba(255,255,255,.75);padding:2px 6px";
+      artEl.appendChild(cr);
+    }
+    artSpin = { ctx: ctx, list: list, W: W, H: H, R: R, cfg: cfg };
+  }
+
+  function drawSpin(dt) {
+    var S = artSpin, ctx = S.ctx, R = S.R, lw = Math.max(3, R * 0.13), head = lw * 2.1;
+    ctx.clearRect(0, 0, S.W, S.H);
+    S.list.forEach(function (c) {
+      if (c.wait > 0) { c.wait -= dt; return; }
+      c.grow = Math.min(1, c.grow + dt / 0.6);
+      c.a += c.dir * c.v * dt;
+      var g = smooth(c.grow), seg = 6.2832 / c.n, k;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(g, g);
+      if (S.cfg.disc > 0) {                                       // optional pale disc behind the arrows
+        ctx.fillStyle = "rgba(255,255,255," + S.cfg.disc + ")";
+        ctx.beginPath(); ctx.arc(0, 0, R + lw, 0, 6.2832); ctx.fill();
+      }
+      ctx.rotate(c.a);
+      ctx.scale(c.dir, 1);                                        // mirror, so the arrows point the way they turn
+      ctx.strokeStyle = "#000"; ctx.fillStyle = "#000"; ctx.lineWidth = lw; ctx.lineCap = "butt";
+      var back = head / R;                                        // angle the arrowhead takes up
+      for (k = 0; k < c.n; k++) {
+        var a0 = k * seg + 0.22, a1 = (k + 1) * seg - 0.22;
+        ctx.beginPath(); ctx.arc(0, 0, R, a0, a1 - back * 0.8); ctx.stroke();
+        ctx.save();                                               // arrowhead at the leading end
+        ctx.rotate(a1);
+        ctx.beginPath();
+        ctx.moveTo(R, 0);
+        ctx.lineTo(R + head * 0.85, -head);
+        ctx.lineTo(R - head * 0.85, -head);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    });
+  }
+
+  // "to circle": a pen draws loops on loops over the staircase and always returns to where it started.
+  // Each figure holds for a moment, fades, and a new one begins, turned a little: somewhere and nowhere.
+  function initCurve(cfg) {
+    var W = window.innerWidth, H = window.innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    var cv = document.createElement("canvas");
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    artEl.appendChild(cv);
+    var ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    if (cfg.credit) {
+      var cr = document.createElement("div");
+      cr.textContent = cfg.credit;
+      cr.style.cssText = "position:absolute;right:10px;bottom:8px;font-size:10px;color:#111;background:rgba(255,255,255,.75);padding:2px 6px";
+      artEl.appendChild(cr);
+    }
+    artCurve = { ctx: ctx, cfg: cfg, W: W, H: H, turn: Math.random() * 6.28 };
+    newCurve(artCurve);
+    if (stillMotion) { artCurve.n = artCurve.pts.length - 1; artCurve.phase = "still"; }
+  }
+
+  function newCurve(C) {
+    var pairs = [[5, 3], [7, 4], [8, 3], [7, 3], [9, 4], [5, 2], [11, 4], [7, 2]];
+    var p = pick(pairs), R = p[0], rr = p[1], d = rr * (0.55 + Math.random() * 0.6), k = (R - rr) / rr;
+    var T = 6.2832 * rr, N = 520 * rr, max = R - rr + d;
+    var cx = C.W / 2, cy = C.H / 2, sx = C.W * 0.44 / max, sy = C.H * 0.44 / max;
+    C.turn += 0.6 + Math.random();
+    var cs = Math.cos(C.turn), sn = Math.sin(C.turn), pts = [];
+    for (var i = 0; i <= N; i++) {
+      var t = T * i / N, x = (R - rr) * Math.cos(t) + d * Math.cos(k * t), y = (R - rr) * Math.sin(t) - d * Math.sin(k * t);
+      pts.push([cx + (x * cs - y * sn) * sx, cy + (x * sn + y * cs) * sy]);
+    }
+    C.pts = pts; C.n = 0; C.t = 0; C.phase = "draw";
+  }
+
+  function drawCurve(dt) {
+    var C = artCurve, c = C.cfg, ctx = C.ctx, L = C.pts.length - 1, alpha = 1;
+    C.t += dt;
+    if (C.phase === "draw") {
+      C.n = Math.min(L, Math.floor(L * smooth(C.t / c.takes * 0.5 + 0.25) * 0 + L * C.t / c.takes));
+      if (C.n >= L) { C.phase = "hold"; C.t = 0; }
+    } else if (C.phase === "hold") {
+      if (C.t > c.hold) { C.phase = "fade"; C.t = 0; }
+    } else if (C.phase === "fade") {
+      alpha = Math.max(0, 1 - C.t / c.fade);
+      if (C.t > c.fade) { newCurve(C); return; }
+    }
+    ctx.clearRect(0, 0, C.W, C.H);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "#000"; ctx.fillStyle = "#000";
+    ctx.lineWidth = c.width; ctx.lineJoin = "round"; ctx.lineCap = "round";
+    if (C.n > 0) {
+      ctx.beginPath();
+      ctx.moveTo(C.pts[0][0], C.pts[0][1]);
+      for (var i = 1; i <= C.n; i++) ctx.lineTo(C.pts[i][0], C.pts[i][1]);
+      ctx.stroke();
+    }
+    // where it began: a small ring the pen always comes back to
+    ctx.beginPath(); ctx.arc(C.pts[0][0], C.pts[0][1], 7, 0, 6.2832); ctx.stroke();
+    // the pen itself
+    if (C.phase === "draw") { ctx.beginPath(); ctx.arc(C.pts[C.n][0], C.pts[C.n][1], 4, 0, 6.2832); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+
+  // "to act": people performing actions. Each card is a strip of old motion-study photographs,
+  // shown one frame at a time, so the walker walks and the digger digs, over and over.
+  function initAct(cfg) {
+    artAct = cfg.cards.map(function (q, i) {
+      var el = document.createElement("div");
+      el.className = "actcard";
+      el.style.backgroundImage = "url(" + q.img + ")";
+      el.style.backgroundSize = (q.n * 100) + "% 100%";
+      artEl.appendChild(el);
+      return { el: el, q: q, t: Math.random() * q.n, wait: stillMotion ? 0 : 0.3 + i * 0.45, grow: stillMotion ? 1 : 0 };
+    });
+  }
+
+  function drawAct(dt) {
+    var W = window.innerWidth, H = window.innerHeight;
+    artAct.forEach(function (it) {
+      var q = it.q, h = q.h * H, w = h * q.ratio;
+      if (it.wait > 0) { it.wait -= dt; it.el.style.opacity = 0; return; }
+      it.grow = Math.min(1, it.grow + dt / 0.4);
+      it.t += dt * (q.fps || 9);
+      var f = Math.floor(it.t) % q.n;
+      it.el.style.opacity = 1;
+      it.el.style.width = w + "px";
+      it.el.style.height = h + "px";
+      it.el.style.backgroundPosition = (q.n > 1 ? f / (q.n - 1) * 100 : 0) + "% 0";
+      it.el.style.transform = "translate(" + (q.x * W - w / 2).toFixed(1) + "px," + (q.y * H - h / 2).toFixed(1) + "px) rotate(" + (q.rot || 0) + "deg) scale(" + smooth(it.grow).toFixed(3) + ")";
+    });
+  }
+
+  // "to circle": the poem itself is the picture. Its lines are written round rings that turn,
+  // neighbours in opposite directions, and every so often one word is swapped for another of
+  // the same kind (it flashes red), so a line never comes back round quite the same.
+  function initRings(cfg) {
+    var NSX = "http://www.w3.org/2000/svg", W = window.innerWidth, H = window.innerHeight;
+    function el(n, a) { var e = document.createElementNS(NSX, n); for (var k in a) e.setAttribute(k, a[k]); return e; }
+    var svg = el("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H });
+    svg.style.cssText = "position:absolute;left:0;top:0;font-size:" + cfg.size + "px";
+    var defs = el("defs", {}), stage = el("g", {});
+    svg.appendChild(defs); svg.appendChild(stage);
+    artEl.appendChild(svg);
+    if (cfg.credit) {
+      var cr = document.createElement("div");
+      cr.textContent = cfg.credit;
+      cr.style.cssText = "position:absolute;right:10px;bottom:8px;font-size:10px;color:#111;background:rgba(255,255,255,.75);padding:2px 6px";
+      artEl.appendChild(cr);
+    }
+    var cx = W * cfg.x, cy = H * cfg.y, max = Math.min(W * 0.5, H * cfg.reach), CW = cfg.size * 0.6;
+    var R = { cfg: cfg, list: [], ang: 0, acc: 0, fill: fill };
+    function paint(q) {
+      q.tp.textContent = "";
+      q.words.forEach(function (w, i) {
+        var t = el("tspan", {});
+        t.textContent = w + " ";
+        if (q.hot[i] > 0) t.setAttribute("fill", cfg.flash);
+        q.tp.appendChild(t);
+      });
+    }
+    R.paint = paint;
+    // fresh poem lines, as many as fit round each ring, with a dot between lines
+    function fill() {
+      var t = TOPICS[current], lines = [];
+      R.list.forEach(function (q) {
+        var room = 2 * Math.PI * q.rad / CW - 2, out = [], len = 0;
+        for (var guard = 0; guard < 40; guard++) {
+          if (!lines.length) lines = makePoem(t);
+          var w = lines.shift().split(" ").concat(["·"]), l = w.join(" ").length + 1;
+          if (len + l > room) { if (out.length) break; continue; }
+          out = out.concat(w); len += l;
+        }
+        if (!out.length) out = [pick(t.NS), "·"];
+        q.words = out; q.hot = out.map(function () { return 0; });
+        paint(q);
+      });
+    }
+    var i = 0;
+    for (var rad = cfg.first; rad <= max; rad += cfg.gap, i++) {
+      var id = "ring" + i;
+      defs.appendChild(el("path", { id: id, d: "M" + cx + " " + (cy - rad) + " a" + rad + " " + rad + " 0 1 1 -0.01 0" }));
+      var g = el("g", {}), tx = el("text", { fill: "#000", stroke: "#fff", "stroke-width": cfg.halo, "paint-order": "stroke", "stroke-linejoin": "round" });
+      var tp = el("textPath", { href: "#" + id });
+      tx.appendChild(tp); g.appendChild(tx); stage.appendChild(g);
+      R.list.push({ g: g, tp: tp, rad: rad, dir: i % 2 ? -1 : 1, k: 1 / (0.5 + rad / 160), words: [], hot: [] });
+    }
+    R.cx = cx; R.cy = cy;
+    artRings = R;
+    fill();
+  }
+
+  function drawRings(dt) {
+    var R = artRings, c = R.cfg, t = TOPICS[current];
+    R.ang += dt * c.turn;
+    R.list.forEach(function (q) {
+      q.g.setAttribute("transform", "rotate(" + (R.ang * q.dir * q.k).toFixed(2) + " " + R.cx + " " + R.cy + ")");
+      var dirty = false;
+      for (var i = 0; i < q.hot.length; i++) if (q.hot[i] > 0) { q.hot[i] -= dt; if (q.hot[i] <= 0) dirty = true; }
+      if (dirty) R.paint(q);
+    });
+    R.acc += dt * c.change;
+    while (R.acc >= 1) {
+      R.acc -= 1;
+      var q = pick(R.list), i = r(q.words.length), n = 0;
+      while (q.words[i] === "·" && n++ < 9) i = r(q.words.length);
+      if (q.words[i] === "·") continue;
+      var w = q.words[i], pool = t.pool;
+      ["NS", "NP", "V", "IV", "ADJ", "ADV"].forEach(function (key) { if (t[key].indexOf(w) >= 0) pool = t[key]; });
+      q.words[i] = pick(pool); q.hot[i] = 1.2;
+      R.paint(q);
+    }
+  }
+
+  // "to circle": round things drift slowly, turning as they go. They bounce off the edges
+  // of the window and off each other, and never stop.
+  function initBounce(cfg) {
+    var W = window.innerWidth, H = window.innerHeight, U = Math.min(W, H), list = [];
+    cfg.items.forEach(function (q) {
+      var el = document.createElement("img");
+      el.className = "ball";
+      el.alt = "";
+      el.src = q.img;
+      artEl.appendChild(el);
+      var rad = q.d * U / 2, x = 0, y = 0, ok = false;
+      for (var tries = 0; tries < 300 && !ok; tries++) {       // start where it overlaps nothing
+        x = rad + Math.random() * (W - 2 * rad); y = rad + Math.random() * (H - 2 * rad); ok = true;
+        for (var i = 0; i < list.length; i++) {
+          var dx = list[i].x - x, dy = list[i].y - y, m = list[i].rad + rad + 6;
+          if (dx * dx + dy * dy < m * m) { ok = false; break; }
+        }
+      }
+      var a = Math.random() * 6.28, sp = cfg.speed * (0.7 + Math.random() * 0.6);
+      el.style.width = el.style.height = (2 * rad) + "px";
+      list.push({ el: el, rad: rad, x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        rot: Math.random() * 360, vr: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 8),
+        wait: stillMotion ? 0 : 0.3 + list.length * 0.35, grow: stillMotion ? 1 : 0 });
+    });
+    if (cfg.credit) {
+      var cr = document.createElement("div");
+      cr.textContent = cfg.credit;
+      cr.style.cssText = "position:absolute;right:10px;bottom:8px;font-size:10px;color:#111;background:rgba(255,255,255,.75);padding:2px 6px";
+      artEl.appendChild(cr);
+    }
+    artBounce = list;
+  }
+
+  function drawBounce(dt) {
+    var W = window.innerWidth, H = window.innerHeight, B = artBounce, i, j;
+    B.forEach(function (b) {
+      if (b.wait > 0) { b.wait -= dt; return; }
+      b.grow = Math.min(1, b.grow + dt / 0.6);
+      b.x += b.vx * dt; b.y += b.vy * dt; b.rot += b.vr * dt;
+      if (b.x < b.rad) { b.x = b.rad; b.vx = Math.abs(b.vx); } else if (b.x > W - b.rad) { b.x = W - b.rad; b.vx = -Math.abs(b.vx); }
+      if (b.y < b.rad) { b.y = b.rad; b.vy = Math.abs(b.vy); } else if (b.y > H - b.rad) { b.y = H - b.rad; b.vy = -Math.abs(b.vy); }
+    });
+    for (i = 0; i < B.length; i++) for (j = i + 1; j < B.length; j++) {
+      var a = B[i], b = B[j];
+      if (a.wait > 0 || b.wait > 0) continue;
+      var dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1, m = a.rad + b.rad;
+      if (d >= m) continue;
+      var nx = dx / d, ny = dy / d, rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (rel < 0) {                                           // moving toward each other: swap speed along the line between them
+        a.vx += rel * nx; a.vy += rel * ny; b.vx -= rel * nx; b.vy -= rel * ny;
+      }
+      var push = (m - d) / 2;
+      a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+    }
+    B.forEach(function (b) {
+      b.el.style.opacity = b.wait > 0 ? 0 : 1;
+      b.el.style.transform = "translate(" + (b.x - b.rad).toFixed(1) + "px," + (b.y - b.rad).toFixed(1) + "px) rotate(" + b.rot.toFixed(1) + "deg) scale(" + smooth(b.grow).toFixed(3) + ")";
+    });
+  }
+
+  // rings of dancers: all turn at one shared speed (synchronized) until the mouse stirs them up
+  function drawOrbit(dt) {
+    var W = window.innerWidth, H = window.innerHeight, o = artOrbit;
+    var cx = o.cx * W, cy = o.cy * H;
+    o.items.forEach(function (it, i) {
+      var rx = it.r * W * 0.42, ry = it.r * H * 0.42, w = it.w * W, h = w * it.ratio;
+      it.ring.style.width = (rx * 2) + "px";
+      it.ring.style.height = (ry * 2) + "px";
+      it.ring.style.transform = "translate(" + (cx - rx).toFixed(1) + "px," + (cy - ry).toFixed(1) + "px)";
+      if (it.wait > 0) { it.wait -= dt; if (it.wait > 0) return; it.el.style.visibility = "visible"; }
+      it.grow = Math.min(1, it.grow + dt / 2.5);
+      it.extra += it.dir * it.kick * mouse.speed * 0.05 * dt;      // moving the mouse throws them out of step
+      it.extra = Math.max(-120, Math.min(120, it.extra)) * Math.pow(0.72, dt);   // and they slowly fall back in
+      it.th += (o.speed + it.extra) * dt;
+      var a = it.th * Math.PI / 180, sn = Math.sin(a);
+      var x = cx + rx * Math.cos(a), y = cy + ry * sn;
+      var sc = (0.84 + 0.16 * sn) * smooth(it.grow), tilt = 5 * Math.sin(artTime * 0.6 + i * 1.7);
+      it.el.style.width = w + "px";
+      it.el.style.height = h + "px";
+      it.el.style.zIndex = sn > 0 ? 3 : 1;
+      it.el.style.transform = "translate(" + (x - w / 2).toFixed(1) + "px," + (y - h / 2).toFixed(1) + "px) rotate(" + tilt.toFixed(1) + "deg) scale(" + sc.toFixed(3) + ")";
+    });
+  }
+
+  // the comet: travels head first along the line of its own tail, then waits and comes round again
+  function drawComet(dt) {
+    var W = window.innerWidth, H = window.innerHeight, k = artComet, c = k.cfg;
+    if (stillMotion) {
+      var sw = c.w * W * 0.7;
+      k.el.style.width = sw + "px";
+      k.el.style.visibility = "visible";
+      k.el.style.transform = "translate(" + (W * 0.62 - sw / 2) + "px," + (H * 0.2) + "px)";
+      return;
+    }
+    k.t += dt;
+    if (k.t < 0) return;
+    var ph = k.t % c.every;
+    if (ph > c.takes) { k.el.style.visibility = "hidden"; k.pass = null; return; }
+    if (!k.pass) {
+      k.pass = { scale: 0.45 + Math.random() * 0.75, px: W * (0.35 + Math.random() * 0.45), py: H * (0.3 + Math.random() * 0.4) };
+      k.el.style.visibility = "visible";
+    }
+    var w = c.w * W * k.pass.scale, h = w * c.ratio, u = ph / c.takes - 0.5, L = (W + w) * 1.25;
+    var x = k.pass.px + (-0.913) * u * L, y = k.pass.py + 0.407 * u * L;
+    k.el.style.width = w + "px";
+    k.el.style.transform = "translate(" + (x - w / 2).toFixed(1) + "px," + (y - h / 2).toFixed(1) + "px)";
+  }
+
+  function artLoop(now) {
+    var dt = Math.min(0.05, (now - artLast) / 1000);
+    artLast = now;
+    mouse.speed = mouse.speed * 0.8 + (dt > 0 ? mouse.moved / dt : 0) * 0.2;
+    mouse.moved = 0;
+    drawArt(dt);
+    artFrame = requestAnimationFrame(artLoop);
+  }
+
+  function showArt(name) {
+    buildArt(name);   // start fresh each time: background only, then pieces float in
+    drawArt(0);
+    if (stillMotion || artFrame) return;
+    artLast = performance.now();
+    artFrame = requestAnimationFrame(artLoop);
+  }
+
+  function hideArt() {
+    if (artFrame) cancelAnimationFrame(artFrame);
+    artFrame = null;
+  }
+
+  window.addEventListener("mousemove", function (e) {
+    if (mouse.x > -999) mouse.moved += Math.abs(e.clientX - mouse.x) + Math.abs(e.clientY - mouse.y);
+    mouse.x = e.clientX; mouse.y = e.clientY;
+  });
+  window.addEventListener("mouseleave", function () { mouse.x = mouse.y = -9999; });
+
+  // white only while a concept is picked and the menu is closed; red otherwise
+  function paintBackground() {
+    var reading = !!current && !isOpen, art = reading && !!ART[current];
+    document.body.classList.toggle("reading", reading);
+    document.body.classList.toggle("has-art", art);
+    document.body.classList.toggle("art-dark", art && !!ART[current].dark);
+    document.body.style.backgroundColor = art && ART[current].page ? ART[current].page : "";
+    if (art) showArt(current); else hideArt();
+  }
+
+  function closeMenu() {
+    clearInterval(decodeTimer);
+    menu.textContent = "";
+    isOpen = false;
+    topicBtn.disabled = false;
+    topicBtn.setAttribute("aria-expanded", "false");
+    verbEl.textContent = current ? verbOf(current) : "";
+    goBtn.hidden = !current;
+    paintBackground();
+  }
+
+  function openMenu() {
+    isOpen = true;
+    topicBtn.disabled = true;   // on the home page "to" cannot be clicked
+    topicBtn.setAttribute("aria-expanded", "true");
+    menu.textContent = "";
+    verbEl.textContent = "";
+    clearTimeout(typeTimer);
+    poemEl.textContent = "";
+    goBtn.hidden = true;
+    paintBackground();
+    var keys = Object.keys(TOPICS), names = keys.map(verbOf);
+    var buttons = keys.map(function (name) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "word";
+      b.setAttribute("aria-label", name);
+      b.addEventListener("click", function () { choose(name); });
+      squiggle(b, verbOf(name).length);
+      menu.appendChild(b);
+      return b;
+    });
+    var progress = 0;
+    function paint() {
+      var done = true;
+      names.forEach(function (w, i) {
+        var k = Math.max(0, Math.min(w.length, Math.floor(progress - i * DECODE_STAGGER)));
+        var s = w.slice(0, k);
+        for (var j = k; j < w.length; j++) s += w.charAt(j) === " " ? " " : ALPHABET.charAt(r(26));
+        if (k < w.length) done = false;
+        buttons[i].textContent = s;
+      });
+      return done;
+    }
+    paint();
+    decodeTimer = setInterval(function () {
+      progress += DECODE_STEP;
+      if (paint()) clearInterval(decodeTimer);
+    }, DECODE_SPEED);
+  }
+
+  function generate() {
+    if (!current) return;
+    if (ART[current] && ART[current].rings) {      // this page writes its poem round the rings
+      clearTimeout(typeTimer);
+      poemEl.textContent = "";
+      if (artRings) artRings.fill();
+      return;
+    }
+    type(makePoem(TOPICS[current]).join("\n"));
+  }
+
+  function choose(name) {
+    current = name;
+    closeMenu();
+    generate();
+  }
+
+  squiggle(topicBtn, topicBtn.textContent.length);
+  // on a poem page, clicking "to" goes back to the home page; the home page always shows the list
+  topicBtn.addEventListener("click", function () { if (!isOpen) openMenu(); });
+  goBtn.addEventListener("click", generate);
+  openMenu();
+
+})();
+</script>
+<!--
+  Image sources (all public domain, The Metropolitan Museum of Art, Open Access):
+  images/shape-columns.jpg  Projections of Columns, Anonymous, British, 18th century  https://www.metmuseum.org/art/collection/search/363266
+  images/shape-dog.png      Head of a Dog from New Holland, Charles Meryon, 1860      https://www.metmuseum.org/art/collection/search/377898
+  images/shape-leaf.jpg     Leaf of the Foxglove, Unknown, 1839                       https://www.metmuseum.org/art/collection/search/271079
+  images/understand-cyanotype.jpg  Enteromorpha intestinalis, Anna Atkins, ca. 1853 (turned on its side, label cropped off)  https://www.metmuseum.org/art/collection/search/291643
+  images/understand-ring-*.webp    The progress of the marbling art, Josef Halfer, 1893 (plate cut into its four colours)  https://www.metmuseum.org/art/collection/search/892612
+  images/understand-carpet-*.webp  Carpet Fragments, 6th-8th century                  https://www.metmuseum.org/art/collection/search/451008
+  Wellcome Collection (Public Domain Mark):
+  images/love-aurora.jpg    Astronomy: a diagram of a suggested explanation of the Aurora Borealis. Lithograph after Sir J. Ross.  https://wellcomecollection.org/search/images?query=astronomy+planets#vj2gu2rp
+  The Art Institute of Chicago (public domain):
+  images/love-comet.webp    The Comet of 1811 (cut out from its background)           https://www.artic.edu/artworks/89985/the-comet-of-1811
+  Rijksmuseum:
+  images/love-dance-*.jpg   Rondedans (details)                                       https://www.rijksmuseum.nl/en/collection/object/Rondedans--d7a5c06c87c7e97c2c83ff983658cf43
+  images/stay-dog.jpg       Slapende hond                                             https://www.rijksmuseum.nl/en/collection/object/Slapende-hond--f46c21e81662cb1de4ce1c24b0741447
+  images/stay-bed.webp      Bedstead, Shaker, 1830-60 (The Met, public domain)        https://www.metmuseum.org/art/collection/search/442
+  images/stay-cat.webp      Cat Coffin (The Art Institute of Chicago)                 https://www.artic.edu/artworks/5522/cat-coffin
+  images/place-hand-*.jpg   details from five drawings at The Met (open access): Study of Hands for "Christ Among the Doctors", Ingres;
+                            Study of Hands (recto), Daniele Crespi; Study for the hands in the Portrait of Edward D. Adams, Legros;
+                            Study of Two Hands, Jacob de Wit; Study of the Forearms and Hands of a Woman, Peter Lely
+                            https://www.metmuseum.org/art/collection/search?q=study+of+hands+drawing&showOnly=openAccess
+  images/cultivate-plant.jpg     Folio from a Materia Medica of Dioscorides, 13th century (The Met, public domain)  https://www.metmuseum.org/art/collection/search/451826
+  images/cultivate-head-*.jpg    The human head, divided according to the system of phrenology, 1824 (Wellcome Collection)  https://wellcomecollection.org/search/images?query=phrenology+head#urpg8g5t
+  images/cultivate-gardener.jpg  Studies van een tuinman (Rijksmuseum)  https://www.rijksmuseum.nl/en/collection/object/Studies-van-een-tuinman--4e3173824c83b20872e6241d96172922
+  images/accept-fates.jpg, accept-wheel.webp   Triumph of Death with three fates ... above a wheel of fortune, Andrea Andreani, 1588 (The Met, public domain)  https://www.metmuseum.org/art/collection/search/653859
+  images/accept-heart-*.jpg   The anatomy of the heart. Engraving, 1686 (Wellcome Collection)  https://wellcomecollection.org/search/images?query=heart+anatomy+engraving#hm3dyeqt
+  images/tie-earth.jpg      The Earth seen from Apollo 17 ("The Blue Marble"), NASA, 1972, AS17-148-22727 (public domain)  https://commons.wikimedia.org/wiki/File:The_Earth_seen_from_Apollo_17.jpg
+  images/awaken-sun.webp      Papierlaternen-Fabrik Riethmüller [maker's catalog], sun lantern design, ca. 1880 (The Met, public domain)  https://www.metmuseum.org/art/collection/search/356530
+  images/awaken-eclipse.webp  [Solar Eclipse from Caroline Island], H. A. Lawrence and C. Ray Woods, 1883 (The Met, public domain)  https://www.metmuseum.org/art/collection/search/786870
+  images/awaken-map.jpg       Jambudvipa, the central continent of the middle world, Jain cosmological painting (Wellcome Collection)  https://wellcomecollection.org/search/images?query=astronomy+sun+moon+diagram#ftwurxk9
+  images/circle-stairs.jpg    Vatican Museums Spiral Staircase 2012, photo © User:Colin / Wikimedia Commons / CC BY-SA 3.0 (credit required; shown on the page)  https://commons.wikimedia.org/wiki/File:Vatican_Museums_Spiral_Staircase_2012.jpg
+  images/act-scenes.jpg     Astronomy: various apocalyptic scenes ... and a volcano erupting. Coloured lithograph, c.1849 (Wellcome Collection, Public Domain Mark)  https://wellcomecollection.org/works/mg56tgg5
+  images/act-*.jpg (strips) Eadweard Muybridge, Animal Locomotion, Volume VII, plates 49, 197, 156 and 386, 1880s (The Met, public domain)  https://www.metmuseum.org/art/collection/search/266437
+  images/circle-roundel.webp  Roundel, Elamite, ca. 1300 BCE (The Met, public domain)  https://www.metmuseum.org/art/collection/search/325827
+  images/circle-dish.webp     Dish, Joseph Danforth, 1780-88 (The Met, public domain)  https://www.metmuseum.org/art/collection/search/3286
+  images/circle-watch.webp    Watch movement, Charles Cabrier II, ca. 1740-60 (The Met, public domain)  https://www.metmuseum.org/art/collection/search/194052
+  images/stay-quilt.jpg     Quilt top, appliqued, American, ca. 1845 (The Met, public domain)   https://www.metmuseum.org/art/collection/search/855678
+  images/stay-chair.webp    Easy chair, American, 1810-15 (The Met, public domain)              https://www.metmuseum.org/art/collection/search/3480
+  images/stay-tureen.webp   Soup Tureen, Chinese, for American market, 1785-90 (The Met, public domain)  https://www.metmuseum.org/art/collection/search/2475
+  images/stay-house.jpg     New House in the Suburbs, Paul Klee (Wikimedia Commons, public domain)  https://commons.wikimedia.org/wiki/File:New_House_in_the_Suburbs,_Klee_Washington.jpg
+-->
+</body>
+</html>
